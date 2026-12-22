@@ -1,0 +1,163 @@
+{
+ "models": {
+  "mini": {
+   "label": "Kronos-mini",
+   "params": "4.1M",
+   "source": "NeoQuasar/Kronos-mini",
+   "tokenizer": "tok2k",
+   "max_context": 2048,
+   "n_layers": 4,
+   "n_heads": 4,
+   "d_model": 256,
+   "head_dim": 64,
+   "cross_heads": 4,
+   "cross_head_dim": 64,
+   "s1_vocab": 1024,
+   "s2_vocab": 1024,
+   "lm": {
+    "file": "mini_lm.onnx",
+    "bytes": 14950705,
+    "sha256": "8c97888b573358eb8be3b16d6a161c966200276e8113e6eb294ac6781aa87355"
+   },
+   "s2": {
+    "file": "mini_s2.onnx",
+    "bytes": 2634219,
+    "sha256": "f1ce769bbdcb0e792b96b6ff71bbd428453d31ad7e522a34a36ccf0ada8ddcae"
+   }
+  },
+  "small": {
+   "label": "Kronos-small",
+   "params": "24.7M",
+   "source": "NeoQuasar/Kronos-small",
+   "tokenizer": "tokbase",
+   "max_context": 512,
+   "n_layers": 8,
+   "n_heads": 8,
+   "d_model": 512,
+   "head_dim": 64,
+   "cross_heads": 4,
+   "cross_head_dim": 128,
+   "s1_vocab": 1024,
+   "s2_vocab": 1024,
+   "lm": {
+    "file": "small_lm.onnx",
+    "bytes": 94947486,
+    "sha256": "ca7cccc7ea00ab91bdac556b0aa39a5775cb98fef64cc493effb8a3c0d4cc060"
+   },
+   "s2": {
+    "file": "small_s2.onnx",
+    "bytes": 6307313,
+    "sha256": "e057d0034039d0bfd2bea78324b26f863ccc1db8cc5be82d347bc19557c624d7"
+   }
+  },
+  "base": {
+   "label": "Kronos-base",
+   "params": "102.3M",
+   "source": "NeoQuasar/Kronos-base",
+   "tokenizer": "tokbase",
+   "max_context": 512,
+   "n_layers": 12,
+   "n_heads": 16,
+   "d_model": 832,
+   "head_dim": 52,
+   "cross_heads": 4,
+   "cross_head_dim": 208,
+   "s1_vocab": 1024,
+   "s2_vocab": 1024,
+   "lm": {
+    "file": "base_lm.onnx",
+    "bytes": 400557791,
+    "sha256": "704fcaa974aeeb3af1f18d653f4a9df5930767b295261794b79d3b101f330788"
+   },
+   "s2": {
+    "file": "base_s2.onnx",
+    "bytes": 12373237,
+    "sha256": "4c4b12ef2ae90d37f78c89d08d65f564a71ee7447e54a0c0bfd43680d00fc194"
+   }
+  }
+ },
+ "tokenizers": {
+  "tok2k": {
+   "source": "NeoQuasar/Kronos-Tokenizer-2k",
+   "s1_bits": 10,
+   "s2_bits": 10,
+   "d_in": 6,
+   "enc": {
+    "file": "tok2k_enc.onnx",
+    "bytes": 7966213,
+    "sha256": "0dcd305deb7f513c4b7845aaefd4601c738820266f686f0d2f24e2e87a2b5adf"
+   },
+   "dec": {
+    "file": "tok2k_dec.onnx",
+    "bytes": 7966405,
+    "sha256": "a179c7e089854aac79e857fdb9e3fc381d15b0ac7fd4136f67c8d361e0c46e8a"
+   }
+  },
+  "tokbase": {
+   "source": "NeoQuasar/Kronos-Tokenizer-base",
+   "s1_bits": 10,
+   "s2_bits": 10,
+   "d_in": 6,
+   "enc": {
+    "file": "tokbase_enc.onnx",
+    "bytes": 7966213,
+    "sha256": "e68614e36129facd2089b6b5df5928e2e3d3b326f384af612877a5f34b208ed7"
+   },
+   "dec": {
+    "file": "tokbase_dec.onnx",
+    "bytes": 7966405,
+    "sha256": "85af2d985d933046ab921533550bccdd419bb1f88b348858e21a3e9d95de06b3"
+   }
+  }
+ },
+ "chronos": {
+  "tiny": {
+   "label": "Chronos-Bolt-tiny",
+   "params": "9M",
+   "source": "amazon/chronos-bolt-tiny",
+   "context_length": 2048,
+   "patch": 16,
+   "prediction_length": 64,
+   "quantiles": [
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9
+   ],
+   "model": {
+    "file": "bolt_tiny.onnx",
+    "bytes": 34835320,
+    "sha256": "ca4f3adf568b9fcc6b97b87bb47300b0b9a0e806a22465b3d99575c63ea3bf7f"
+   }
+  },
+  "small": {
+   "label": "Chronos-Bolt-small",
+   "params": "48M",
+   "source": "amazon/chronos-bolt-small",
+   "context_length": 2048,
+   "patch": 16,
+   "prediction_length": 64,
+   "quantiles": [
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9
+   ],
+   "model": {
+    "file": "bolt_small.onnx",
+    "bytes": 191185556,
+    "sha256": "caba872618a331a8cc85c7737c7dd99a0b00e3f882150f6959df247e385d964d"
+   }
+  }
+ }
+}

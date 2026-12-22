@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kronos WebGPU · Predicción de velas con IA en tu navegador</title>
+    <meta name="description" content="Ejecuta Kronos, un modelo fundacional para velas de mercados financieros, directamente en tu navegador con WebGPU. Gratis, sin servidor y de código abierto." />
+    <link rel="canonical" href="https://kronos.aminox.dev/" />
+    <link rel="alternate" hreflang="es" href="https://kronos.aminox.dev/" />
+    <link rel="alternate" hreflang="en" href="https://kronos.aminox.dev/en/" />
+    <link rel="alternate" hreflang="x-default" href="https://kronos.aminox.dev/en/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Kronos WebGPU · Predicción de velas con IA en tu navegador" />
+    <meta property="og:description" content="Modelos de predicción de series temporales ejecutándose en tu propio equipo. Gratis, sin servidor y de código abierto." />
+    <meta property="og:url" content="https://kronos.aminox.dev/" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script>
+      // Old shared links pointed at the app on "/": send them to /app/ with their settings.
+      if (/[#&]\w+=/.test(location.hash)) location.replace('/app/' + location.hash);
+      // Entrance animations start hidden; if the page script never runs, show everything after 2.5 s.
+      document.documentElement.classList.add('js');
+      setTimeout(() => window.kronosReady || document.documentElement.classList.remove('js'), 2500);
+      try {
+        const t = JSON.parse(localStorage.getItem('sirius-base-settings-1') || '{}').theme;
+        if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+      } catch {}
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Kronos WebGPU",
+        "url": "https://kronos.aminox.dev/",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Navegador web",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+        "license": "https://opensource.org/licenses/MIT",
+        "codeRepository": "https://github.com/amintikk/kronos-webgpu",
+        "author": { "@type": "Person", "name": "Amin Tahtah Toumi" }
+      }
+    </script>
+  <script type="module" crossorigin src="/assets/icons-DCQw45s8.js"></script>
+<script type="module" crossorigin src="/assets/site-BwhQ6Ko3.js"></script>
+<link rel="stylesheet" crossorigin href="/assets/icons-xKv10YAh.css">
+    
+<link rel="stylesheet" crossorigin href="/assets/site-Du4Yw35x.css">
+  
+</head>
+  <body class="site">
+    <header class="site-top">
+  <div class="wrap site-top-inner">
+    <a class="brand" href="/" aria-label="Kronos WebGPU, inicio">
+      <img src="/icon.svg" width="30" height="30" alt="" />
+      <strong>Kronos <span class="muted">WebGPU</span></strong>
+    </a>
+    <nav class="site-nav" id="site-nav" aria-label="Principal">
+      <a href="/#como-funciona">Qué hace</a>
+      <a href="/#kronos">Kronos</a>
+      <a href="/#tecnologia">Cómo está hecho</a>
+      <a href="/#preguntas">Preguntas</a>
+    </nav>
+    <div class="site-actions">
+      <a class="btn ghost icon" href="https://github.com/amintikk/kronos-webgpu" target="_blank" rel="noopener" aria-label="Código en GitHub" title="Código en GitHub"><i data-icon="github" data-size="18"></i></a>
+      <a class="lang-switch" href="/en/" hreflang="en" lang="en" title="Read in English">EN</a>
+      <button class="btn ghost icon" id="btn-theme" type="button" aria-label="Cambiar tema" title="Cambiar tema"></button>
+      <a class="btn primary small-cta" href="/app/">Abrir la app</a>
+      <button class="btn ghost icon nav-toggle" id="nav-toggle" type="button" aria-label="Menú" aria-expanded="false" aria-controls="site-nav"><i data-icon="menu" data-size="18"></i></button>
+    </div>
+  </div>
+</header>
+
+
+    <main>
+      <section class="landing-hero">
+        <div class="wrap">
+          <h1>Predicción de velas con IA, ejecutada en tu navegador</h1>
+          <div class="hero-row">
+            <p class="lead">
+              Esta web lleva <a href="https://github.com/shiyu-coder/Kronos" target="_blank" rel="noopener">Kronos</a>, un modelo abierto entrenado con velas de más de 45 bolsas, a tu propio
+              equipo. Eliges un par, pulsas «Predecir» y el modelo dibuja decenas de futuros posibles. No hace falta cuenta y tus consultas no pasan por ningún servidor.
+            </p>
+            <div class="hero-actions">
+              <a class="btn primary big" href="/app/">Abrir la app</a>
+              <a class="text-link" href="https://github.com/amintikk/kronos-webgpu" target="_blank" rel="noopener">Código en GitHub<i data-icon="arrowRight" data-size="15"></i></a>
+            </div>
+          </div>
+          <figure class="figure">
+            <div id="demo-chart" class="demo-chart" role="img" aria-label="Velas de BTC/USDT y el abanico de escenarios previstos por Kronos-mini para las 48 horas siguientes"></div>
+            <div class="figure-stats" id="demo-foot"></div>
+            <figcaption>
+              BTC/USDT en velas de una hora. A la derecha de la línea discontinua, lo que predijo Kronos-mini para las 48 horas siguientes: la línea es la mediana de 32 trayectorias y las
+              sombras contienen la mitad y el 80 % de ellas. Calculado con el mismo motor que usa la app.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="block" id="como-funciona">
+        <div class="wrap block-grid">
+          <h2>Qué hace</h2>
+          <div class="block-body">
+            <p class="intro">Es una herramienta para probar un modelo de predicción con datos reales y comprobar, con números, si merece la pena hacerle caso.</p>
+            <dl class="defs">
+              <div><dt>Escenarios, no un número</dt><dd>Kronos genera muchas trayectorias posibles. De ellas salen la mediana, las bandas del 50 % y del 80 % y la probabilidad de que el precio acabe más arriba.</dd></div>
+              <div><dt>Comparación con lo que pasó</dt><dd>Puedes predecir desde un punto del pasado y ver el error, si acertó la dirección y si mejora a suponer que el precio no se mueve. El backtest lo repite en muchas fechas.</dd></div>
+              <div><dt>Datos de cuatro bolsas</dt><dd>Binance, Bybit, OKX y Coinbase, en directo y pedidos por tu propio navegador. También acepta un CSV con tus velas.</dd></div>
+              <div><dt>Kronos Base</dt><dd>Predicciones con Base preentrenado para todos los mercados, con un contexto máximo de 512 velas.</dd></div>
+              <div><dt>Todo en tu equipo</dt><dd>El modelo se descarga una vez (de 34 a 429 MB), queda guardado en el navegador y se ejecuta con la GPU, o con la CPU si no hay WebGPU.</dd></div>
+              <div><dt>Exportable</dt><dd>La predicción sale en CSV o JSON, el gráfico en PNG, y la configuración se comparte con un enlace.</dd></div>
+            </dl>
+          </div>
+        </div>
+        <div class="wrap shot-wrap">
+          <figure class="shot">
+            <a href="/app/" aria-label="Abrir la app">
+              <img class="shot-light" src="/shots/app-light.jpg" width="1360" height="860" loading="lazy" alt="La app con una predicción de Kronos-mini sobre BTC/USDT: ajustes a la izquierda, gráfico con velas, abanico de escenarios y velas previstas, y resumen con el precio previsto y la probabilidad de subir." />
+              <img class="shot-dark" src="/shots/app-dark.jpg" width="1360" height="860" loading="lazy" alt="La app con una predicción de Kronos-mini sobre BTC/USDT, en tema oscuro." />
+            </a>
+            <figcaption>La app en un portátil: ajustes a la izquierda, el gráfico con la predicción y, debajo, el resumen y el backtest.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="block" id="kronos">
+        <div class="wrap block-grid">
+          <h2>Qué es Kronos</h2>
+          <div class="block-body">
+            <p class="intro">
+              Un modelo que trata las velas de precio como un idioma. Igual que un modelo de texto aprende cuál es la palabra siguiente, Kronos aprende cuál es la vela siguiente.
+            </p>
+            <p>
+              Lo publicaron Yu Shi, Zongliang Fu, Shuo Chen, Bohan Zhao, Wei Xu, Changshui Zhang y Jian Li en
+              <a href="https://arxiv.org/abs/2508.02739" target="_blank" rel="noopener">«Kronos: A Foundation Model for the Language of Financial Markets»</a>, aceptado en AAAI 2026. Se entrenó con
+              datos de más de 45 bolsas y su código y sus pesos son abiertos (MIT). Funciona en tres pasos:
+            </p>
+            <ol class="numbered">
+              <li><strong>Tokenizador.</strong> Convierte cada vela (apertura, máximo, mínimo, cierre y volumen) en dos fichas: una gruesa con la forma general y otra fina con el detalle.</li>
+              <li><strong>Transformer.</strong> Lee la secuencia de fichas y da la probabilidad de cada ficha siguiente. Se elige una al azar según esas probabilidades, se añade y se repite.</li>
+              <li><strong>Escenarios.</strong> Cada repetición da un futuro distinto. Lo que varían entre sí es la incertidumbre del modelo.</li>
+            </ol>
+            <figure class="fig">
+              <div class="fig-frame" id="fig-tokens"></div>
+              <figcaption>
+                <strong>Paso 1, con datos reales.</strong> Las últimas 12 velas del ejemplo de arriba y las dos fichas que les asigna el tokenizador de Kronos-mini. Cada cuadro es un bit; toca o pasa el cursor
+                por una vela para ver sus valores y el número de cada ficha. Las velas parecidas comparten la ficha gruesa y se distinguen por la fina.
+              </figcaption>
+            </figure>
+            <figure class="fig">
+              <div class="fig-head"><span>Trayectorias</span><div class="segmented" id="fig-paths-controls" role="group" aria-label="Número de trayectorias"></div></div>
+              <div class="fig-frame" id="fig-paths"></div>
+              <figcaption>
+                <strong>Paso 3.</strong> Con una sola trayectoria no hay forma de saber cuánto fiarse de ella. Al repetir el muestreo aparece la zona donde cae la mayoría: la mediana y la banda que
+                deja fuera el 10 % más alto y el 10 % más bajo.
+              </figcaption>
+            </figure>
+            <table class="plain">
+              <thead><tr><th>Modelo</th><th>Parámetros</th><th>Contexto</th><th>Disponible</th></tr></thead>
+              <tbody>
+                <tr><td>Kronos-base</td><td>102,3 M</td><td>512 velas</td><td>Sí</td></tr>
+              </tbody>
+            </table>
+            <p class="small">Esta edición de SIRIUS CAPITAL utiliza solo Base. Los ejemplos de esta página proceden de Kronos WebGPU y usan Mini.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="block" id="tecnologia">
+        <div class="wrap block-grid">
+          <h2>Cómo está hecho</h2>
+          <div class="block-body">
+            <p class="intro">Kronos está pensado para ejecutarse con Python y PyTorch en un servidor. Para que funcione en el navegador, el mismo modelo se exporta a ONNX y se ejecuta con ONNX Runtime Web. Comprobado con tests: sus predicciones coinciden con las del original.</p>
+            <figure class="fig">
+              <div class="fig-head"><span>Cálculo del transformer, en fichas</span><b data-fig="work-ratio"></b></div>
+              <div class="fig-frame" id="fig-work"></div>
+              <figcaption>
+                Mismo modelo (Kronos-mini), mismos pesos y mismo resultado para la predicción de arriba: 400 velas de contexto, 48 previstas y 32 trayectorias. Lo que cambia es cómo se calcula. El original vuelve a calcular todo el contexto en cada paso; aquí ese cálculo se guarda y cada paso solo procesa la ficha nueva, como una hoja de cálculo que no vuelve a sumar lo que no ha cambiado. Sin azar, el resultado es el mismo, así que la cifra mide trabajo, no calidad, y el tiempo real depende del equipo. El ahorro se mantiene mientras el contexto quepa en la ventana del modelo; al llenarla, la caché se reconstruye y el ahorro baja.
+              </figcaption>
+            </figure>
+            <dl class="defs">
+              <div><dt>Una ficha por paso</dt><dd>El código original vuelve a procesar todo el contexto en cada vela nueva. Aquí el modelo se exporta a ONNX con caché de claves y valores: el contexto se procesa una vez, se comparte entre todas las trayectorias y cada paso solo calcula una ficha.</dd></div>
+              <div><dt>Comprobado contra el original</dt><dd>Los tests ejecutan el Kronos oficial en PyTorch y el motor de la web con las mismas velas. Sin azar, dan la misma predicción; las salidas internas difieren menos de 0,00004.</dd></div>
+              <div><dt>GPU o CPU</dt><dd>Con WebGPU la caché se queda en la tarjeta gráfica entre pasos. Sin WebGPU, el mismo modelo corre con WebAssembly en varios hilos.</dd></div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <section class="block" id="limites">
+        <div class="wrap block-grid">
+          <h2>Límites</h2>
+          <div class="block-body">
+            <p class="intro">No es una señal de compra ni de venta, ni asesoramiento financiero.</p>
+            <p>
+              Ningún modelo predice los mercados de forma fiable, y Kronos falla a menudo. Por eso la app mide cada predicción contra la opción más simple, suponer que el precio no se mueve. Si en
+              el backtest no la mejora, en ese mercado y con ese intervalo el modelo no está aportando nada.
+            </p>
+            <figure class="fig">
+              <div class="fig-stats" id="fig-backtest-stats"></div>
+              <div class="fig-frame" id="fig-backtest"></div>
+              <figcaption>
+                <strong>Un backtest real.</strong> Kronos-mini predijo BTC/USDT a 24 horas cada 12 horas <span data-fig="bt-range"></span>. Cada punto es una predicción: en las zonas sombreadas acertó la
+                dirección. Los puntos rellenos cayeron dentro de su banda del 80 % y los huecos, fuera. La línea discontinua marca una predicción perfecta. Las predicciones se quedan cerca de 0 mientras el precio real se mueve mucho más: acierta la dirección algo más de la mitad de las veces, en una muestra pequeña y poco concluyente, pero su banda es demasiado estrecha y su error es mayor que el de no predecir nada.
+              </figcaption>
+            </figure>
+            <p>Los modelos grandes tardan en equipos modestos y en móviles. Kronos-large no está disponible porque sus pesos no son públicos.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="block" id="preguntas">
+        <div class="wrap block-grid">
+          <h2>Preguntas</h2>
+          <div class="block-body">
+            <div class="faq">
+              <details><summary>¿Es gratis?<i data-icon="chevronDown" data-size="18"></i></summary><div><p>Sí, sin cuentas ni publicidad. El cálculo lo hace tu equipo, así que ejecutarlo no le cuesta nada a nadie más.</p></div></details>
+              <details><summary>¿Se envían mis datos a algún servidor?<i data-icon="chevronDown" data-size="18"></i></summary><div><p>No. Las velas las pide tu navegador a la bolsa y el modelo se ejecuta en tu equipo; esta web solo sirve archivos. Los detalles están en la <a href="/privacidad/">política de privacidad</a>.</p></div></details>
+              <details><summary>¿Qué navegador necesito?<i data-icon="chevronDown" data-size="18"></i></summary><div><p>Cualquiera actual. Con WebGPU (Chrome y Edge de escritorio, entre otros) usa la tarjeta gráfica; sin él usa la CPU, algo más despacio. Base puede requerir mucha memoria.</p></div></details>
+              <details><summary>¿Cuánto tarda?<i data-icon="chevronDown" data-size="18"></i></summary><div><p>El tiempo de inferencia de Base depende del equipo, el contexto, el horizonte y las trayectorias. Los pesos se descargan una vez.</p></div></details>
+              <details><summary>¿Puedo usar mis propios datos?<i data-icon="chevronDown" data-size="18"></i></summary><div><p>Sí: un CSV con fecha, apertura, máximo, mínimo y cierre, y volumen si lo tienes. Vale para acciones, divisas o cualquier serie de velas. El archivo no sale de tu equipo.</p></div></details>
+              <details><summary>¿Puedo ejecutarlo yo?<i data-icon="chevronDown" data-size="18"></i></summary><div><p>El <a href="https://github.com/amintikk/kronos-webgpu" target="_blank" rel="noopener">repositorio</a> tiene la app, los scripts que convierten los pesos oficiales a ONNX y los tests que los comparan con PyTorch. Se aloja en cualquier servidor de archivos estáticos.</p></div></details>
+            </div>
+            <p class="closing"><a class="btn primary big" href="/app/">Abrir la app</a></p>
+          </div>
+        </div>
+      </section>
+      <section class="block" id="hindsight">
+        <div class="wrap block-grid">
+          <h2>Del mismo autor</h2>
+          <div class="block-body">
+            <p class="intro">Hindsight: comprueba si una estrategia aguanta antes de arriesgar dinero en ella.</p>
+            <p>
+              Es un backtester de Pine Script v6 gratuito y de código abierto, con el historial real completo de más de 2.700 mercados cripto (Binance, Bitstamp desde 2011 y Coinbase desde 2015). Optimiza
+              con validación fuera de muestra y cada resultado pasa ocho comprobaciones de robustez que acaban en una nota de 0 a 100 y un veredicto, de «fiable» a «probablemente sobreajustada». No hace
+              falta cuenta, y tiene servidor MCP y API para agentes de IA.
+            </p>
+            <p class="closing"><a class="btn outline big" href="https://hindsight.aminox.dev/" target="_blank" rel="noopener">Prueba Hindsight gratis<i data-icon="external" data-size="16"></i></a></p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-foot">
+  <div class="wrap foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="/">
+        <img src="/icon.svg" width="28" height="28" alt="" />
+        <strong>Kronos <span class="muted">WebGPU</span></strong>
+      </a>
+      <p>Predicción de velas con modelos de IA que se ejecutan en tu navegador. Proyecto personal, gratuito y de código abierto.</p>
+      <p class="foot-warn">No es asesoramiento financiero. Las predicciones son escenarios estadísticos y pueden fallar.</p>
+    </div>
+    <div>
+      <h3>Proyecto</h3>
+      <a href="/app/">Abrir la app</a>
+      <a href="https://github.com/amintikk/kronos-webgpu" target="_blank" rel="noopener">Código en GitHub</a>
+      <a href="https://github.com/shiyu-coder/Kronos" target="_blank" rel="noopener">Kronos original</a>
+      <a href="https://arxiv.org/abs/2508.02739" target="_blank" rel="noopener">Artículo de Kronos</a>
+    </div>
+    <div>
+      <h3>Legal</h3>
+      <a href="/aviso-legal/">Aviso legal</a>
+      <a href="/privacidad/">Privacidad y cookies</a>
+      <a href="/terminos/">Términos de uso</a>
+      <a href="/licencias/">Licencias</a>
+    </div>
+  </div>
+  <div class="wrap foot-bottom">
+    <span>© 2026 Amin Tahtah Toumi · Código bajo licencia MIT</span>
+    <span>Sin cookies ni analítica</span>
+  </div>
+</footer>
+
+    
+  </body>
+</html>

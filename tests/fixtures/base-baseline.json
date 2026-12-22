@@ -1,0 +1,36 @@
+{
+  "runtime": {
+    "common": "1.31.1",
+    "web": "1.31.1"
+  },
+  "backend": "CPU WASM",
+  "hashes": {
+    "tokbase_enc.onnx": "e68614e36129facd2089b6b5df5928e2e3d3b326f384af612877a5f34b208ed7",
+    "tokbase_dec.onnx": "85af2d985d933046ab921533550bccdd419bb1f88b348858e21a3e9d95de06b3",
+    "base_lm.onnx": "704fcaa974aeeb3af1f18d653f4a9df5930767b295261794b79d3b101f330788",
+    "base_s2.onnx": "4c4b12ef2ae90d37f78c89d08d65f564a71ee7447e54a0c0bfd43680d00fc194"
+  },
+  "inputHash": "cca155a404200a182656935f89c73121521025f8d9f228b4b41224d41d627c72",
+  "params": {
+    "predLen": 1,
+    "samples": 20,
+    "seed": 42,
+    "batch": 8,
+    "temperature": 1,
+    "topP": 0.9,
+    "topK": 0
+  },
+  "target": 1773722700000,
+  "mean": {
+    "t": 1773722700000,
+    "o": 24929.77197265625,
+    "h": 24942.555078125006,
+    "l": 24920.881347656254,
+    "c": 24932.681054687502,
+    "v": 0,
+    "a": 0
+  },
+  "median": 24930.140625,
+  "direction": 1,
+  "upwardShare": 0.5
+}

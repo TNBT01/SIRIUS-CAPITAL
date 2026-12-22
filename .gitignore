@@ -1,0 +1,66 @@
+node_modules/
+dist/
+public/ort/
+*.onnx
+__pycache__/
+
+private/
+.env
+.env.*
+!.env.example
+.rollback-path.txt
+.npm-cache/
+.env.local
+.env.*.local
+*.part
+*.log
+
+.sirius-build-candidate/
+.sirius-old-dist/
+# Environment and credentials
+.env*
+*.env
+*.env.*
+!/.env.example
+.npmrc
+*.pem
+*.key
+*.pfx
+
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+
+# Model weights
+*.onnx
+*.onnx.data
+*.safetensors
+*.part
+
+# Private market data
+private/
+exports/
+local-data/
+*.csv
+*.db
+*.sqlite*
+
+# Backups and logs
+*backup*/
+*.bak
+*.old
+*.log
+*.zip
+*.har
+logs/
+
+# Local development files
+.vscode/
+SiriusGit.cjs
+SiriusCollege.cjs
+Sirius*Prompt*.txt
+IMPLEMENTATION-REPORT.md
+
+# Keep the ready-to-run application
+!/dist/
