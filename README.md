@@ -1,6 +1,22 @@
-# SIRIUS CAPITAL · Kronos Base edition
 
-A local NIFTY 50 extension of [Kronos WebGPU](https://github.com/amintikk/kronos-webgpu/tree/d0e762313941a7d4b684039e56ea4b64d2c1eb1e). The original Binance, Bybit, OKX, Coinbase, CSV, chart and engine controls remain in the same app. All forecasts and backtests use pretrained Kronos Base (MIT). It contains no trading or order placement code.
+# SIRIUS CAPITAL
+
+SIRIUS CAPITAL is an AI-powered financial market analysis and candlestick forecasting platform designed to predict short-term market movements using historical price patterns, real-time market data and market breadth analysis.
+
+The platform integrates live NIFTY 50 market data through Upstox, monitors all 50 constituent companies, and generates next-candle forecasts with statistical confidence indicators and directional confirmation.
+
+## Key Features
+
+- AI-powered next-candle forecasting
+- Real-time NIFTY 50 market monitoring
+- Live analysis of NIFTY 50 constituent companies
+- Market breadth and volume analysis
+- Bullish and bearish directional confirmation
+- Interactive financial charts
+- Historical backtesting and prediction accuracy evaluation
+- Cryptocurrency market forecasting
+- Secure API integration
+- CPU and GPU-accelerated inference
 
 ## Start on Windows
 
