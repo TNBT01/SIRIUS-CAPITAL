@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node server/start.mjs --dev",
-    "build": "node scripts/copy-ort.mjs && tsc --noEmit && vite build",
+    "build": "node scripts/copy-ort.mjs && tsc --noEmit && tsc -p tsconfig.worker.json --noEmit && vite build",
     "preview": "node server/start.mjs",
     "test": "node --test --test-concurrency=1 tests/*.test.ts tests/*.test.mjs",
     "start": "node server/start.mjs",

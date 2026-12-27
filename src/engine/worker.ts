@@ -1,5 +1,4 @@
 import { brand } from '../brand.ts';
-/// <reference lib="webworker" />
 import { setLang, t } from '../i18n.ts';
 import { runKronos, type KronosSessions } from './kronos.ts';
 import type { Backend, Request, Response } from './protocol.ts';
@@ -7,8 +6,8 @@ import { fetchModel, loadManifest } from './store.ts';
 import { CancelledError, type FileMeta, type KronosMeta, type OrtLike, type OrtSession } from './types.ts';
 
 type Ort = typeof import('onnxruntime-web');
-const ctx = self as unknown as DedicatedWorkerGlobalScope;
-const post = (m: Response, transfer: Transferable[] = []) => ctx.postMessage(m, transfer);
+declare const self: DedicatedWorkerGlobalScope;
+const post = (m: Response, transfer: Transferable[] = []) => self.postMessage(m, transfer);
 
 let ort: Ort;
 let backend: Backend = 'wasm';
@@ -20,8 +19,8 @@ const tokenizers = new Map<string, { enc: OrtSession; dec: OrtSession }>();
 async function init(want: Backend, threads: number): Promise<void> {
   backend = want;
   ort = (want === 'webgpu' ? await import('onnxruntime-web/webgpu') : await import('onnxruntime-web/wasm')) as Ort;
-  ort.env.wasm.wasmPaths = new URL('/ort/', ctx.location.origin).href;
-  ort.env.wasm.numThreads = ctx.crossOriginIsolated ? threads : 1;
+  ort.env.wasm.wasmPaths = new URL('/ort/', self.location.origin).href;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? threads : 1;
   ort.env.logLevel = 'error';
   post({ type: 'ready', backend, threads: ort.env.wasm.numThreads });
 }
@@ -90,7 +89,7 @@ async function handle(m: Request): Promise<void> {
   }
 }
 
-ctx.onmessage = (ev: MessageEvent<Request>) => {
+self.onmessage = (ev: MessageEvent<Request>) => {
   const m = ev.data;
   if (m.type === 'cancel') {
     cancelled = true;

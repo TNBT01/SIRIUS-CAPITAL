@@ -5,12 +5,12 @@ import { EN } from './i18n.en.ts';
 
 export type Lang = 'es' | 'en';
 
-function detect(): Lang {
-  if (typeof document !== 'undefined') return document.documentElement.lang.startsWith('en') ? 'en' : 'es';
-  return 'es';
+// The page supplies a document. The worker receives its language in the init message.
+function detect(scope: typeof globalThis & { document?: { documentElement: { lang: string } } }): Lang {
+  return scope.document?.documentElement.lang.startsWith('en') ? 'en' : 'es';
 }
 
-export let lang: Lang = detect();
+export let lang: Lang = detect(globalThis);
 export let locale = lang === 'en' ? 'en-US' : 'es-ES';
 
 /** Workers have no document: the page tells them its language. */
