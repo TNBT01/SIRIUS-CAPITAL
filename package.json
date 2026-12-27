@@ -1,5 +1,5 @@
 {
-  "name": "kronoswebgpu",
+  "name": "sirius-capital",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,8 +7,12 @@
     "dev": "node server/start.mjs --dev",
     "build": "node scripts/copy-ort.mjs && tsc --noEmit && vite build",
     "preview": "node server/start.mjs",
-    "test": "node --test tests/*.test.ts tests/*.test.mjs",
-    "start": "node server/start.mjs"
+    "test": "node --test --test-concurrency=1 tests/*.test.ts tests/*.test.mjs",
+    "start": "node server/start.mjs",
+    "start:hosted": "node server/launch.mjs --hosted --no-open",
+    "start:demo": "node server/launch.mjs --practice --no-open",
+    "start:private": "node server/launch.mjs --private",
+    "check:hosted": "node tests/hosted.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
@@ -21,12 +25,7 @@
     "@fontsource-variable/inter": "^5.3.0",
     "onnxruntime-web": "^1.31.1"
   },
-  "description": "Predicci\u00f3n de velas con Kronos y Chronos-Bolt ejecut\u00e1ndose en el navegador (WebGPU / WASM).",
+  "description": "Market Momentum Prediction and Quantitative Analysis System Using Machine Learning and Deep Learning",
   "license": "MIT",
-  "author": "Amin Tahtah Toumi",
-  "homepage": "https://kronos.aminox.dev",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/amintikk/kronos-webgpu.git"
-  }
+  "author": "Amin Tahtah Toumi"
 }

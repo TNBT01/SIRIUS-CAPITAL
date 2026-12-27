@@ -6,7 +6,7 @@ const {bars,breadth}=practice(), completed=bars.filter(b=>b.t<t);
 const full=breadth.get(t), partial={...full,missing:1,up:full.up-1,list:full.list.map((r,i)=>i===0?{...r,change:null}:r)};
 const q=full.list.map((r,i)=>({name:r.name,symbol:r.name,company:r.name,price:r.price,cp:r.price/1.005,time:t+1000,feedTime:t+1000,source:'stream',fresh:true}));
 const state={state:'Live',auth:'Authenticated',index:'Live',indexTime:t+1000,feedTime:t+1000,candles:'Current',confirmed:t,fresh:50,stale:0,missing:0,error:''};
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,channel:process.env.SIRIUS_BROWSER_CHANNEL});
 try {
  const page=await browser.newPage({viewport:{width:1280,height:900}});
  let complete=false,breadthCalls=0;
@@ -35,7 +35,7 @@ try {
    return r.abort();
  });
  await page.routeWebSocket('wss://**/*',ws=>ws.close());
- await page.goto('http://127.0.0.1:5173/en/app/?nifty=live');
+ await page.goto((process.env.SIRIUS_BROWSER_BASE || 'http://127.0.0.1:5173')+'/en/app/?nifty=live');
  await page.waitForFunction(()=>!document.getElementById('btn-predict')?.disabled,{timeout:30000});
  await page.waitForFunction(()=>document.querySelector('.sc-signal')?.textContent==='Unavailable');
  assert.match(await page.locator('#sc-connection').innerText(),/50\/50 fresh/);
@@ -56,7 +56,7 @@ try {
  assert.ok(breadthCalls>=2);
  console.log('Matching 50th pair updated breadth and preserved the exact saved forecast.');
  await page.waitForFunction(()=>document.getElementById('sc-cancel-test')?.hidden,null,{timeout:180000});
- assert.match(await page.locator('#tab-backtest').innerText(),/Kronos-base|Kronos Base/i);
+ assert.match(await page.locator('#tab-backtest').innerText(),/Sirius Base/i);
  console.log('Separate real CPU backtest completed while live forecast was active.');
  await page.locator('#sc-bitcoin').click();
  await page.waitForFunction(()=>document.getElementById('sc-index')?.getAttribute('aria-pressed')==='false');

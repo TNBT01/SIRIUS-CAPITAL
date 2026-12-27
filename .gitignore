@@ -64,3 +64,27 @@ IMPLEMENTATION-REPORT.md
 
 # Keep the ready-to-run application
 !/dist/
+.env.*
+!/.env.example
+*.p12
+*.crt
+*.dmp
+*.dump
+*.trace
+*.tmp
+*.swp
+*.orig
+*.tgz
+*.tsbuildinfo
+*.local
+*.user
+*.suo
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.cache
+.npm-cache/
+playwright-report/
+test-results/
+.sirius-build-candidate/

@@ -1,3 +1,4 @@
+import { brand } from '../brand.ts';
 /// <reference lib="webworker" />
 import { setLang, t } from '../i18n.ts';
 import { runKronos, type KronosSessions } from './kronos.ts';
@@ -43,7 +44,7 @@ function cacheOutputs(meta: KronosMeta): string[] {
 }
 
 async function load(id: number, family: string, key: string): Promise<void> {
-  if (family !== 'kronos' || key !== 'base') throw Error('Only Kronos Base is supported.');
+  if (family !== 'kronos' || key !== 'base') throw Error('Only ' + brand.model + ' is supported.');
   const manifest = await loadManifest();
   if (kronos.has(key)) return;
   const meta = manifest.models[key];
@@ -80,7 +81,7 @@ async function handle(m: Request): Promise<void> {
       result = res;
       transfer.push(...res.paths.map((p) => p.buffer));
     } else {
-      throw Error('Only Kronos Base is supported.');
+      throw Error('Only ' + brand.model + ' is supported.');
     }
     post({ type: 'done', id: m.id, result, ms: performance.now() - started }, transfer);
   } catch (e) {

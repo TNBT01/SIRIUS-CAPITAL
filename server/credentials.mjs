@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseEnv } from 'node:util';
-import { createInterface } from 'node:readline';
-import { Writable } from 'node:stream';
+import { rename, unlink, lstat } from 'node:fs/promises';
+
 
 export async function createBlank(path) {
   try { await writeFile(path, 'UPSTOX_ACCESS_TOKEN=\n', { flag: 'wx', mode: 0o600 }); }
@@ -19,14 +19,27 @@ export async function credential(privateMode, path, env = process.env, prompt = 
   return value || '';
 }
 
-export async function maskedPrompt() {
-  if (!process.stdin.isTTY) return '';
-  const mute = new Writable({ write(_chunk, _encoding, done) { done(); } });
-  const rl = createInterface({ input: process.stdin, output: mute, terminal: true, historySize: 0 });
-  process.stderr.write('Upstox read-only Analytics Token (session only, input hidden): ');
-  return new Promise(resolve => {
-    rl.once('close', () => { process.stderr.write('\n'); resolve(''); });
-    rl.once('SIGINT', () => rl.close());
-    rl.question('', value => { resolve(value); rl.close(); });
+
+export async function remember(path, token) {
+  if (token && !/^[A-Za-z0-9._~-]{1,16384}$/.test(token)) throw Error('Invalid token.');
+  const info = await lstat(path).catch(e=>{if (e.code!=='ENOENT') throw e;});
+  if (info && !info.isFile()) throw Error('Local configuration must be a regular file.');
+  const old = await readFile(path, 'utf8').catch(e => {
+    if (e.code !== 'ENOENT') throw e;
+    return '';
   });
+  const entry = 'UPSTOX_ACCESS_TOKEN=' + token;
+  const pattern = /^[ \t]*(?:export[ \t]+)?UPSTOX_ACCESS_TOKEN[ \t]*=.*$/gm;
+  if (/^[ 	]*(?:export[ 	]+)?UPSTOX_ACCESS_TOKEN[ 	]*=[ 	]*(['"])[^\r\n]*$/m.test(old) &&
+      old.split(/\r?\n/).some(line=>/^\s*(?:export\s+)?UPSTOX_ACCESS_TOKEN\s*=\s*(['"])(?!.*\1\s*(?:#.*)?$)/.test(line))) throw Error('Unsupported multiline token.');
+  const next = pattern.test(old) ? old.replace(pattern, entry) : old + (old && !old.endsWith('\n') ? '\n' : '') + entry + '\n';
+  if (parseEnv(next).UPSTOX_ACCESS_TOKEN !== token) throw Error('Cannot update local configuration.');
+  const temp = path + '.' + crypto.randomUUID();
+  await writeFile(temp, next, {flag:'wx',mode:0o600});
+  try {
+    const latest=await readFile(path,'utf8').catch(e=>{if (e.code==='ENOENT') return ''; throw e;});
+    if (latest!==old) throw Error('Local configuration changed. Retry.');
+    await rename(temp,path);
+  }
+  finally { await unlink(temp).catch(()=>{}); }
 }

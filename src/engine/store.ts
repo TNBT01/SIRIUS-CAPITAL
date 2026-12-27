@@ -1,3 +1,4 @@
+import { brand } from '../brand.ts';
 import { t } from '../i18n.ts';
 import type { FileMeta, Manifest } from './types.ts';
 
@@ -22,7 +23,7 @@ export function loadManifest(): Promise<Manifest> {
 }
 
 async function download(f: FileMeta, onBytes: (loaded: number, cached: boolean) => void): Promise<Uint8Array<ArrayBuffer>> {
-  let lastError: unknown;
+
   for (const base of MODEL_BASES) {
     try {
       const res = await fetch(base + query(f), { mode: 'cors' });
@@ -43,10 +44,10 @@ async function download(f: FileMeta, onBytes: (loaded: number, cached: boolean) 
       if (Array.from(hash, x => x.toString(16).padStart(2, '0')).join('') !== f.sha256) throw Error('Incorrect model checksum');
       return buf;
     } catch (e) {
-      lastError = e; // try the next server
+      // Try the next configured mirror.
     }
   }
-  throw lastError;
+  throw Error('Prediction resource download failed. Check connectivity and available storage.');
 }
 
 async function openCache(): Promise<Cache | null> {
@@ -85,7 +86,7 @@ export function allFiles(m: Manifest): FileMeta[] {
 
 /** Download a model file (or read it from the browser cache), reporting bytes as they arrive. */
 export async function fetchModel(f: FileMeta, onBytes: (loaded: number, cached: boolean) => void): Promise<Uint8Array> {
-  if (!['base_lm.onnx', 'base_s2.onnx', 'tokbase_enc.onnx', 'tokbase_dec.onnx'].includes(f.file)) throw Error('Only Kronos Base files are supported.');
+  if (!['base_lm.onnx', 'base_s2.onnx', 'tokbase_enc.onnx', 'tokbase_dec.onnx'].includes(f.file)) throw Error('Only ' + brand.model + ' files are supported.');
   const url = modelUrl(f);
   const cache = await openCache();
   const hit = await cache?.match(url);

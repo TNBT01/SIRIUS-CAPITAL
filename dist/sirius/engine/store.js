@@ -1,3 +1,4 @@
+import { brand } from '../brand.js';
 import { t } from '../i18n.js';
 const LOCAL_BASE = '/models/';
 const MODEL_BASES = [
@@ -32,7 +33,6 @@ export function loadManifest() {
     return manifest;
 }
 async function download(f, onBytes) {
-    let lastError;
     for (const base of MODEL_BASES){
         try {
             const res = await fetch(base + query(f), {
@@ -60,11 +60,9 @@ async function download(f, onBytes) {
             const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
             if (Array.from(hash, (x)=>x.toString(16).padStart(2, '0')).join('') !== f.sha256) throw Error('Incorrect model checksum');
             return buf;
-        } catch (e) {
-            lastError = e;
-        }
+        } catch (e) {}
     }
-    throw lastError;
+    throw Error('Prediction resource download failed. Check connectivity and available storage.');
 }
 async function openCache() {
     try {
@@ -106,7 +104,7 @@ export async function fetchModel(f, onBytes) {
         'base_s2.onnx',
         'tokbase_enc.onnx',
         'tokbase_dec.onnx'
-    ].includes(f.file)) throw Error('Only Kronos Base files are supported.');
+    ].includes(f.file)) throw Error('Only ' + brand.model + ' files are supported.');
     const url = modelUrl(f);
     const cache = await openCache();
     const hit = await cache?.match(url);

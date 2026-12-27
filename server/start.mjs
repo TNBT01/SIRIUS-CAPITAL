@@ -3,18 +3,24 @@ import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { statSync, createReadStream, existsSync, readFileSync } from 'node:fs';
-import { makeMarket } from './market.mjs';
-import { ticker } from './ticks.mjs';
+import { sessions } from './sessions.mjs';
+
 import { blockedPath, modelPath } from './access.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(root);
-const port = 5173,
-  host = '127.0.0.1',
-  base = 'http://' + host + ':' + port;
-const privateMode = process.argv.includes('--private') && !process.argv.includes('--practice');
-const market = makeMarket(privateMode ? process.env.UPSTOX_ACCESS_TOKEN?.trim() : '');
+const port = Number(process.env.PORT || 5173);
+const host = process.env.HOST || '127.0.0.1';
+const mode = process.argv.includes('--practice') ? 'practice' : process.argv.includes('--private') ? 'private' : process.argv.includes('--hosted') ? 'hosted' : process.env.SIRIUS_MODE || 'practice';
+const hosted = mode === 'hosted';
+const privateMode = mode !== 'practice';
+const base = hosted ? new URL(process.env.PUBLIC_ORIGIN).origin : 'http://' + host + ':' + port;
+if (hosted && process.argv.includes('--dev')) throw Error('Hosted mode requires a compiled app.');
+if (!['private','practice','hosted'].includes(mode) || (mode === 'private' && host !== '127.0.0.1') ||
+    (hosted && (!base.startsWith('https://') || !(process.env.SIRIUS_PASSWORD?.length >= 16))) ||
+    (process.argv.includes('--dev') && host !== '127.0.0.1')) throw Error('Check deployment mode, binding and private HTTPS configuration.');
+const access = sessions(mode,base,process.env.SIRIUS_PASSWORD);
 delete process.env.UPSTOX_ACCESS_TOKEN;
-const stream = ticker(market);
+delete process.env.SIRIUS_PASSWORD;
 const models = resolve('models');
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -48,7 +54,7 @@ function file(root, name, res) {
 }
 async function local(req, res, next) {
   const hdr = req.headers;
-  if (hdr.host !== host + ':' + port || (req.method !== 'GET' && req.method !== 'HEAD')) {
+  if (hdr.host !== new URL(base).host || !['GET','HEAD','POST'].includes(req.method)) {
     res.writeHead(403).end();
     return;
   }
@@ -57,28 +63,35 @@ async function local(req, res, next) {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'");
+  if (hosted) res.setHeader('Strict-Transport-Security','max-age=31536000');
   const u = new URL(req.url, base),
     p = u.pathname;
+  if (p.startsWith('/api/')) res.setHeader('Cache-Control','no-store');
+  if (req.method === 'POST' && p !== '/api/session') return res.writeHead(403).end();
+  if (p === '/healthz') return res.writeHead(200,{'Content-Type':'application/json'}).end('{"ok":true}');
   if (blockedPath(p)) return res.writeHead(403).end();
   if (p.startsWith('/api/')) {
-    if ((hdr.origin && hdr.origin !== base) || (hdr['sec-fetch-site'] && hdr['sec-fetch-site'] !== 'same-origin') || req.method !== 'GET') {
+    if ((hdr.origin && hdr.origin !== base) || (hdr['sec-fetch-site'] && hdr['sec-fetch-site'] !== 'same-origin') || (req.method !== 'GET' && p !== '/api/session')) {
       res.writeHead(403).end();
       return;
     }
     res.setHeader('Cache-Control', 'no-store');
     const json = (code, data) => res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
-    if (p === '/api/status') return json(200, { ...stream.status(), mode: privateMode ? 'private' : 'practice' });
-    if (!market.connected) return json(401, { error: 'Upstox is off. Run PRIVATE.cmd and enter your read-only token in the terminal.' });
+    const session = await access(req,res,p,json);
+    if (!session) return;
+    const {market,stream} = session;
+    if (market.status().auth === 'Auth failed') return json(401,{error:'Token expired. Reconnect Upstox.'});
     try {
       if (p === '/api/ticks') return stream(res);
       if (p === '/api/candles') return json(200, await market.snapshot(u.searchParams.get('mode') === 'live'));
       if (p === '/api/breadth') return json(200, await market.breadth(Number(u.searchParams.get('target'))));
       return json(404, { error: 'No endpoint.' });
     } catch (e) {
-      const message = /^(Upstox HTTP [0-9]{3} |NSE member list|Historical membership|Gap in |Invalid |Insufficient |Need 50)/.test(e.message)
-        ? e.message
-        : 'Feed unavailable. Check the network and broker access.';
-      return json(502, { error: message });
+      const code = /HTTP (401|403|429)/.exec(e.message)?.[1];
+      return json(Number(code) || 502, { error: code === '429' ? 'Rate limited. Retry later.' :
+        market.status().auth === 'Auth failed' ? 'Token expired. Reconnect Upstox.' :
+        /Gap in/.test(e.message) ? 'Missing intervals. Waiting for confirmed data.' : 'Feed unavailable. Retry shortly.' });
     }
   }
   if (p.startsWith('/models/')) {
@@ -91,6 +104,7 @@ async function local(req, res, next) {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ models: { base: m.models.base }, tokenizers: { tokbase: m.tokenizers.tokbase }, chronos: {} }));
     }
+    res.setHeader('Cache-Control','private, max-age=0, must-revalidate');
     return file(models, p.slice(7), res);
   }
   if (p === '/') {
@@ -140,8 +154,8 @@ console.log(
   'SIRIUS CAPITAL   ' +
     url +
     '\nUpstox ' +
-    (market.connected ? 'token supplied, verified on fetch' : privateMode ? 'missing token; fill .env locally and restart' : 'off | fictional Practice available') +
+    (privateMode ? 'Connect in the app' : 'off | fictional Practice available') +
     '\nCtrl+C to stop.',
 );
-if (process.platform === 'win32' && !process.argv.includes('--no-open'))
+if (!hosted && process.platform === 'win32' && !process.argv.includes('--no-open'))
   spawn('explorer.exe', [url], { stdio: 'ignore', detached: true }).unref();

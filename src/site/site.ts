@@ -1,3 +1,4 @@
+import { brand } from '../brand.ts';
 import { t } from '../i18n.ts';
 import '@fontsource-variable/inter';
 import './site.css';
@@ -10,7 +11,7 @@ import { backtestFigure, pathsFigure, tokensFigure, workFigure, type DemoData } 
 
 const KEY = 'sirius-base-settings-1';
 // Tell the inline safety net in <head> that the script loaded (it would otherwise unhide everything).
-(window as unknown as { kronosReady?: boolean }).kronosReady = true;
+(window as unknown as { siriusReady?: boolean }).siriusReady = true;
 
 function readTheme(): string {
   try {
@@ -84,7 +85,7 @@ async function demo(): Promise<void> {
   const candles: Candle[] = d.candles.map(([t, o, h, l, c, v]) => ({ t: t!, o: o!, h: h!, l: l!, c: c!, v: v!, a: 0 }));
   const anchor = candles[candles.length - 1]!;
   const stats = fromKronos({ paths: d.paths.map((p) => Float32Array.from(p)) }, d.times, anchor);
-  const f: Forecast = { id: 1, model: 'kronos:mini', family: 'kronos', label: d.model, times: d.times, anchor, ms: 0, settings: {}, ...stats };
+  const f: Forecast = { id: 1, model: 'kronos:mini', family: 'kronos', label: brand.model, times: d.times, anchor, ms: 0, settings: {}, ...stats };
   chart = new ForecastChart(el, colors(), { bands: true, paths: true, meanCandles: false, median: true, volume: false, log: false, localTime: false }, { wheel: false });
   chart.setCandles(candles, true);
   // Start the reveal when the chart is actually on screen.

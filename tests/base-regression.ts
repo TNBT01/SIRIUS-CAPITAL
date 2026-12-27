@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import type { Manifest, OrtLike, OrtSession } from '../src/engine/types.ts';
 
-export async function baseRegression(original?: string) {
+export async function baseRegression(original?: string, inspect?: (q: number[]) => void) {
   // Use the same CPU WASM runtime shipped with the application for both runs.
   const root = fileURLToPath(new URL('../', import.meta.url));
   const source = original || root;
@@ -45,6 +45,7 @@ export async function baseRegression(original?: string) {
     const result = await runKronos(ort as unknown as OrtLike, { enc: enc!, dec: dec!, lm: lm!, s2: s2! }, meta, bars, [target], params);
     const f = { ...fromKronos(result, [target], bars.at(-1)!), times: [target], anchor: bars.at(-1)! };
     const s = summarize(f as Parameters<typeof summarize>[0]);
+    inspect?.(f.q.map(level => level[0]!));
     return { runtime: ort.env.versions, backend: 'CPU WASM', hashes, inputHash: createHash('sha256').update(JSON.stringify(bars)).digest('hex'), params, target, mean: f.mean![0], median: s.endMedian, direction: Math.sign(s.endMedian - s.last), upwardShare: s.pUp };
   } finally { await Promise.all(sessions.map(s => s.release())); }
 }

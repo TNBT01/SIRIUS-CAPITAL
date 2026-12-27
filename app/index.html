@@ -3,18 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>SIRIUS CAPITAL · Predicción de velas en tu navegador</title>
-    <meta name="description" content="Predicción de velas con Kronos, criptomonedas y NIFTY 50. Upstox opcional mediante un servidor local." />
-    <link rel="alternate" hreflang="es" href="https://kronos.aminox.dev/app/" />
-    <link rel="alternate" hreflang="en" href="https://kronos.aminox.dev/en/app/" />
-    <link rel="alternate" hreflang="x-default" href="https://kronos.aminox.dev/en/app/" />
+    <title>SIRIUS CAPITAL | Market Momentum Prediction and Quantitative Analysis System Using Machine Learning and Deep Learning</title>
+    <meta name="description" content="Market Momentum Prediction and Quantitative Analysis System Using Machine Learning and Deep Learning" />
     <meta name="robots" content="noindex" />
     <meta name="color-scheme" content="dark light" />
-    <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <script>
+        <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+            <script>
       // Apply the saved theme before first paint.
       try {
         const t = JSON.parse(localStorage.getItem('sirius-base-settings-1') || '{}').theme;
@@ -100,8 +94,8 @@
         <nav class="tabs" role="tablist">
           <span class="tab-ind" id="tab-ind"></span>
           <button role="tab" data-tab="summary" aria-selected="true">Resumen</button>
-          <button role="tab" id="sc-history-tab" hidden data-tab="history">History</button>
-          <button role="tab" data-tab="backtest">Backtest</button>
+          <button role="tab" id="sc-history-tab" hidden data-tab="history" title="Sirius Prediction History">History</button>
+          <button role="tab" data-tab="backtest" title="Sirius Backtesting Engine">Backtest</button>
           <button role="tab" data-tab="table">Tabla</button>
           <button role="tab" data-tab="models">Modelos</button>
           <button role="tab" data-tab="log">Registro</button>
@@ -122,11 +116,11 @@
                 caché del navegador; las velas se piden directamente a la bolsa elegida. Para NIFTY 50, Upstox requiere el servidor local. Los precios de práctica son ficticios.
               </p>
               <h2>Modelos</h2>
-              <p>Las predicciones usan <a href="https://github.com/shiyu-coder/Kronos" target="_blank" rel="noopener">Kronos Base</a> preentrenado (MIT). SIRIUS CAPITAL amplía <a href="https://github.com/amintikk/kronos-webgpu" target="_blank" rel="noopener">Kronos WebGPU</a>.</p>
+              <p>Sirius Prediction Engine | Sirius Base</p>
               <h2>Cómo leer el gráfico</h2>
               <ul>
                 <li>La línea azul es la <strong>mediana</strong> de la predicción; las bandas, los intervalos entre percentiles (la mitad y el 80 % de los escenarios).</li>
-                <li>Las velas huecas son la media de las trayectorias de Kronos. Las líneas finas son trayectorias individuales.</li>
+                <li>Las velas huecas son la media de las trayectorias del modelo. Las líneas finas son trayectorias individuales.</li>
                 <li>Con «Velas atrás» mayor que 0 se predice desde el pasado y se compara con lo que ocurrió después.</li>
               </ul>
               <h2>Aviso</h2>
@@ -135,11 +129,7 @@
                 valor a una predicción: una habilidad cercana a 0 significa que el modelo no mejora a suponer que el precio no se mueve.
               </p>
               <h2>Código y avisos</h2>
-              <p>
-                El proyecto es de código abierto: <a href="https://github.com/amintikk/kronos-webgpu" target="_blank" rel="noopener">github.com/amintikk/kronos-webgpu</a>. Más información en la
-                <a href="/">página principal</a>, el <a href="/aviso-legal/">aviso legal</a>, la <a href="/privacidad/">política de privacidad</a>, los
-                <a href="/terminos/">términos de uso</a> y las <a href="/licencias/">licencias</a>.
-              </p>
+              <p><a href="/licencias/">Créditos y licencias</a></p>
               <p class="muted">Inferencia con ONNX Runtime Web. El gráfico es propio: arrastra para moverte, usa la rueda o pellizca para ampliar y haz doble clic para volver a la predicción.</p>
             </div>
           </div>

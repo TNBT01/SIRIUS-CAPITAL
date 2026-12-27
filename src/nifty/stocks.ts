@@ -3,6 +3,7 @@ import { IST } from './core.ts';
 import { h, fmtPrice } from '../ui/dom.ts';
 
 export type FeedStatus = {
+  serverNow?: number; socket?: string; exchange?: number | null; open?: boolean;
   state: string; auth: string; index: string; indexTime: number | null;
   candles: string; confirmed: number | null; fresh: number; stale: number;
   missing: number; error: string; feedTime: number | null;

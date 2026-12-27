@@ -4,9 +4,23 @@ export const STEP = 300000;
 export const IST = 19800000;
 export const dateIST = (t: number) => new Date(t + IST).toISOString().slice(0, 10);
 export const hm = (t: number) => new Date(t + IST).toISOString().slice(11, 16);
-export const slot = (t: number) => ((t + IST) % 86400000) / STEP - 111;
-export const regular = (t: number) =>
-  Number.isSafeInteger(t) && t % STEP === 0 && slot(t) >= 0 && slot(t) < 75 && ![0, 6].includes(new Date(t + IST).getUTCDay());
+export function slot(t:number) {
+  const hours=overrides.get(dateIST(t));
+  const segment=hours?.find(x=>t>=x.start && t<x.end);
+  return segment ? (t-segment.start)/STEP : ((t+IST)%86400000)/STEP-111;
+}
+type Segment = {start:number; end:number};
+const overrides = new Map<string,Segment[]>();
+export function setSession(day:string, sessions:Segment[]) {
+  if (!Array.isArray(sessions) || !sessions.every(x=>Number.isSafeInteger(x.start) && Number.isSafeInteger(x.end) &&
+    x.end>x.start && dateIST(x.start)===day && dateIST(x.end-1)===day)) return;
+  overrides.set(day,sessions);
+}
+export function regular(t:number) {
+  if (!Number.isSafeInteger(t) || t%STEP!==0) return false;
+  const hours=overrides.get(dateIST(t));
+  return hours ? hours.some(x=>t>=x.start && t+STEP<=x.end) : slot(t) >= 0 && slot(t) < 75 && ![0, 6].includes(new Date(t + IST).getUTCDay());
+}
 export const cutoff = (t: number) => Math.floor(t / STEP) * STEP;
 export const adjacent = (a: number, b: number) => regular(a) && regular(b) && b - a === STEP && dateIST(a) === dateIST(b);
 export type Mode = 'demo' | 'replay' | 'live';
@@ -69,6 +83,8 @@ export function validTarget(bars: Candle[], target: number, now: number, live: b
   return !!last && adjacent(last.t, target) && (!live || cutoff(now) === target);
 }
 export type Entry = {
+  id?: string;
+  revisions?: {at:number; open?:number; high?:number; low?:number; close:number; volume?:number}[];
   target: number;
   mode: Mode;
   issued: number;
@@ -85,6 +101,25 @@ export type Entry = {
   close?: number;
   actual?: number;
   actualOpen?: number;
+  actualHigh?: number;
+  actualLow?: number;
+  actualVolume?: number;
+  targetEnd?: number;
+  direction?: 'Up'|'Down'|'Flat';
+  movePct?: number;
+  q?: number[];
+  flat?: number;
+  confirmedAt?: number;
+  started?: number;
+  finished?: number;
+  publicationPrice?: number;
+  backend?: string;
+  settings?: Record<string, number | string>;
+  source?: 'automatic' | 'manual';
+  down?: number;
+  expired?: boolean;
+  contextBars?: Candle[];
+  snapshot?: string;
   breadth?: Omit<Breadth, 'list'>;
   latency: number;
   seed?: number | string;
@@ -93,14 +128,21 @@ export type Entry = {
   late: boolean;
   breadthAt?: number;
 };
-export function settle(rows: Entry[], bars: Candle[]) {
+export function settle(rows: Entry[], bars: Candle[], reconcile=false) {
   const byTime = new Map(bars.map((c) => [c.t, c]));
   let changed = false;
   for (const row of rows) {
     const c = byTime.get(row.target);
-    if (row.actual === undefined && c) {
+    if (c && (row.actual === undefined || (reconcile && row.mode === 'live' &&
+        (row.actual !== c.c || row.actualOpen !== c.o || row.actualLow !== c.l || row.actualHigh !== c.h || row.actualVolume !== c.v)))) {
+      if (row.actual !== undefined) {
+        (row.revisions ??= []).push({at:Date.now(),open:row.actualOpen,high:row.actualHigh,low:row.actualLow,close:row.actual,volume:row.actualVolume});
+      }
       row.actual = c.c;
       row.actualOpen = c.o;
+      row.actualHigh = c.h;
+      row.actualLow = c.l;
+      row.actualVolume = c.v;
       changed = true;
     }
   }
@@ -118,11 +160,14 @@ export function attachBreadth(row: Entry | undefined, value: Breadth, received: 
 export function record(rows: Entry[], row: Entry) {
   if (rows.some((r) => r.mode === row.mode && r.target === row.target)) return false;
   rows.unshift(row);
-  rows.splice(500);
+  if (row.mode !== 'live') rows.splice(500);
   return true;
 }
+export function isExpired(r:Entry) {
+  return r.mode === 'live' && Number.isFinite(r.issued) ? r.issued >= r.target + STEP : Boolean(r.expired ?? r.late);
+}
 export function stats(rows: Entry[]) {
-  const done = rows.filter((r) => !r.late && r.actual !== undefined);
+  const done = rows.filter((r) => !isExpired(r) && r.actual !== undefined);
   let mae = 0,
     base = 0,
     hits = 0,
@@ -141,10 +186,10 @@ export function stats(rows: Entry[]) {
 }
 
 // Count only complete, timely observations. Breadth is evaluated separately from the forecast.
-export function byBreadth(rows: Entry[]) {
+export function byBreadth(rows: Entry[], limit=60) {
   const groups: { Agree: Entry[]; Conflict: Entry[] } = { Agree: [], Conflict: [] };
   for (const r of rows) {
-    if (r.mode === 'live' && (r.breadthAt == null || r.breadthAt - r.target > 60000)) continue;
+    if (r.mode === 'live' && (r.breadthAt == null || r.breadthAt - r.target > limit*1000)) continue;
     const result = agreement(r.breadth, r.pred - r.prior);
     if (result === 'Agree' || result === 'Conflict') groups[result].push(r);
   }

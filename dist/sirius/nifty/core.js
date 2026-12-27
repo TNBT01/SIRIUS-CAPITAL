@@ -2,11 +2,24 @@ export const STEP = 300000;
 export const IST = 19800000;
 export const dateIST = (t)=>new Date(t + IST).toISOString().slice(0, 10);
 export const hm = (t)=>new Date(t + IST).toISOString().slice(11, 16);
-export const slot = (t)=>(t + IST) % 86400000 / STEP - 111;
-export const regular = (t)=>Number.isSafeInteger(t) && t % STEP === 0 && slot(t) >= 0 && slot(t) < 75 && ![
+export function slot(t) {
+    const hours = overrides.get(dateIST(t));
+    const segment = hours?.find((x)=>t >= x.start && t < x.end);
+    return segment ? (t - segment.start) / STEP : (t + IST) % 86400000 / STEP - 111;
+}
+const overrides = new Map();
+export function setSession(day, sessions) {
+    if (!Array.isArray(sessions) || !sessions.every((x)=>Number.isSafeInteger(x.start) && Number.isSafeInteger(x.end) && x.end > x.start && dateIST(x.start) === day && dateIST(x.end - 1) === day)) return;
+    overrides.set(day, sessions);
+}
+export function regular(t) {
+    if (!Number.isSafeInteger(t) || t % STEP !== 0) return false;
+    const hours = overrides.get(dateIST(t));
+    return hours ? hours.some((x)=>t >= x.start && t + STEP <= x.end) : slot(t) >= 0 && slot(t) < 75 && ![
         0,
         6
     ].includes(new Date(t + IST).getUTCDay());
+}
 export const cutoff = (t)=>Math.floor(t / STEP) * STEP;
 export const adjacent = (a, b)=>regular(a) && regular(b) && b - a === STEP && dateIST(a) === dateIST(b);
 export function measure(target, rows, reason) {
@@ -81,7 +94,7 @@ export function validTarget(bars, target, now, live) {
     const last = bars.at(-1);
     return !!last && adjacent(last.t, target) && (!live || cutoff(now) === target);
 }
-export function settle(rows, bars) {
+export function settle(rows, bars, reconcile = false) {
     const byTime = new Map(bars.map((c)=>[
             c.t,
             c
@@ -89,9 +102,22 @@ export function settle(rows, bars) {
     let changed = false;
     for (const row of rows){
         const c = byTime.get(row.target);
-        if (row.actual === undefined && c) {
+        if (c && (row.actual === undefined || reconcile && row.mode === 'live' && (row.actual !== c.c || row.actualOpen !== c.o || row.actualLow !== c.l || row.actualHigh !== c.h || row.actualVolume !== c.v))) {
+            if (row.actual !== undefined) {
+                (row.revisions ??= []).push({
+                    at: Date.now(),
+                    open: row.actualOpen,
+                    high: row.actualHigh,
+                    low: row.actualLow,
+                    close: row.actual,
+                    volume: row.actualVolume
+                });
+            }
             row.actual = c.c;
             row.actualOpen = c.o;
+            row.actualHigh = c.h;
+            row.actualLow = c.l;
+            row.actualVolume = c.v;
             changed = true;
         }
     }
@@ -109,11 +135,14 @@ export function attachBreadth(row, value, received) {
 export function record(rows, row) {
     if (rows.some((r)=>r.mode === row.mode && r.target === row.target)) return false;
     rows.unshift(row);
-    rows.splice(500);
+    if (row.mode !== 'live') rows.splice(500);
     return true;
 }
+export function isExpired(r) {
+    return r.mode === 'live' && Number.isFinite(r.issued) ? r.issued >= r.target + STEP : Boolean(r.expired ?? r.late);
+}
 export function stats(rows) {
-    const done = rows.filter((r)=>!r.late && r.actual !== undefined);
+    const done = rows.filter((r)=>!isExpired(r) && r.actual !== undefined);
     let mae = 0, base = 0, hits = 0, n = 0, inside = 0;
     for (const r of done){
         const a = r.actual, d = (a - r.prior) * (r.pred - r.prior);
@@ -132,13 +161,13 @@ export function stats(rows) {
         inside
     };
 }
-export function byBreadth(rows) {
+export function byBreadth(rows, limit = 60) {
     const groups = {
         Agree: [],
         Conflict: []
     };
     for (const r of rows){
-        if (r.mode === 'live' && (r.breadthAt == null || r.breadthAt - r.target > 60000)) continue;
+        if (r.mode === 'live' && (r.breadthAt == null || r.breadthAt - r.target > limit * 1000)) continue;
         const result = agreement(r.breadth, r.pred - r.prior);
         if (result === 'Agree' || result === 'Conflict') groups[result].push(r);
     }

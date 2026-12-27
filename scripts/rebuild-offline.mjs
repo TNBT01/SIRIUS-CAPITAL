@@ -34,7 +34,7 @@ const env = parseEnv(await readFile(join(root,'.env.production'),'utf8').catch(e
 async function compile(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const source = join(dir, entry.name);
-    if (entry.isDirectory()) { if (entry.name !== 'site') await compile(source); continue; }
+    if (entry.isDirectory()) { await compile(source); continue; }
     if (!entry.name.endsWith('.ts') || entry.name === 'chronos.ts') continue;
     let code = stripTypeScriptTypes(await readFile(source, 'utf8'), { mode: 'transform' });
     code = code.replace(/^\s*import\s+['"][^'"]+\.css['"];?\s*$/gm,'')
@@ -60,7 +60,7 @@ for (const path of ['app/index.html','en/app/index.html']) {
 }
 for (const path of ['index.html', 'en/index.html']) {
   const shipped = await readFile(join(old, path), 'utf8');
-  const links = shipped.match(/<(?:script|link) [^>]*crossorigin[^>]*>[^<]*(?:<\/script>)?/g) ?? [];
+  const links = [...shipped.matchAll(/<link [^>]*stylesheet[^>]*>/g)].map(m=>m[0]);
   let html = await readFile(join(root, path), 'utf8');
   const english = path.startsWith('en/');
   for (const name of ['header', 'footer']) {
@@ -72,7 +72,8 @@ for (const path of ['index.html', 'en/index.html']) {
       .replaceAll('{{alt-title}}', english ? 'Leer en espa\u00f1ol' : 'Read in English');
     html = html.replace('<!--#'+partial+'-->', markup);
   }
-  html = html.replace('</head>', links.join('\n')+'\n</head>').replace(/<script type="module" src="\/src\/site\/site.ts"><\/script>/,'');
+  html = html.replace('</head>', links.join('\n')+'\n</head>').replace('/src/site/site.ts','/sirius/site/site.js');
   await writeFile(join(out,path),html);
 }
+await cp(join(root,'public/icon.svg'),join(out,'icon.svg'));
 console.log('Offline app build staged in ' + out);

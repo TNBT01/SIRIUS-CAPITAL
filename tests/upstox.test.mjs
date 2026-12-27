@@ -177,3 +177,12 @@ test('Upstox instrument master verifies active NSE equity keys, rejecting gaps o
   assert.throws(() => verifyMemberKeys(roster, master.slice(1)), /conflicts/);
   assert.throws(() => verifyMemberKeys(roster, [...master, master[0]]), /conflicts/);
 });
+
+test('Same trade time keeps distinct prices in delivery order, rejects older feed timestamps',()=>{
+  const now=Date.now();
+  const first={time:now,feedTime:now,price:100,source:'stream',cp:90};
+  const second=mergeQuote(first,{...first,price:101,feedTime:now+1},now+2);
+  assert.equal(second.price,101);
+  assert.equal(mergeQuote(second,first,now+2),second);
+  assert.equal(mergeQuote(second,{...second},now+2),second);
+});

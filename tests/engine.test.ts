@@ -7,7 +7,10 @@ import { baseRegression } from './base-regression.ts';
 test('real Kronos Base CPU regression on the original practice fixture', { timeout: 600000 }, async () => {
   const path = new URL('./fixtures/base-baseline.json', import.meta.url);
   assert.ok(existsSync(path), 'The original real Base baseline must be established first.');
-  assert.deepEqual(await baseRegression(), JSON.parse(readFileSync(path, 'utf8')));
+  const result = await baseRegression(undefined, q => assert.deepEqual(q, [
+    24923.189453125, 24926.80859375, 24930.140625, 24936.04931640625, 24946.94921875
+  ]));
+  assert.deepEqual(result, JSON.parse(readFileSync(path, 'utf8')));
 });
 
 test('sampling: greedy, top-k and top-p restrict the support', () => {

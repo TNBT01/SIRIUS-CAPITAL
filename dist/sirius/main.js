@@ -1,4 +1,8 @@
+import { brand, filename } from './brand.js';
+import { connection } from './connection.js';
 
+import { backtestView } from './nifty/history.js';
+import { clock } from './nifty/live.js';
 
 import { NiftyPanel } from './nifty/panel.js';
 import { STEP, backtestEnds } from './nifty/core.js';
@@ -160,7 +164,23 @@ let loading = false;
 let testEpoch = 0;
 let viewEpoch = 0;
 const nifty = new NiftyPanel({
+    display (bar, label, tone, fresh, entries) {
+        if (!$('sc-past').hidden) return;
+        chart.live(bar, label, tone, fresh, entries);
+    },
+    review (bars, f) {
+        chart.live(undefined, '', '', false, nifty.records);
+        chart.setCandles(bars, true);
+        f.id = nextForecastId++;
+        showForecast(f);
+        selectTab('summary');
+    },
     bars (values, reset, fit) {
+        if (!$('sc-past').hidden && !fit) {
+            all = values;
+            if (reset) lastNifty = nifty.restore();
+            return;
+        }
         all = values;
         if (reset) {
             viewEpoch++;
@@ -171,11 +191,17 @@ const nifty = new NiftyPanel({
         }
         chart.setCandles(all, fit);
         chart.setForecast(current, pinned);
-        if (reset && (!fit || current)) chart.focus();
+        if (fit && current) chart.focus();
         renderPrice();
         renderAll();
     },
     change (m) {
+        if (m !== 'demo' && !document.body.hasAttribute('data-broker')) {
+            const broker = document.getElementById('broker-button');
+            if (broker) broker.click();
+            else log('Open PRIVATE.cmd to connect Upstox.');
+            return;
+        }
         mode = m;
         rememberMode();
         void loadData();
@@ -184,6 +210,15 @@ const nifty = new NiftyPanel({
     sync: syncButtons,
     log,
     quote (ltp) {
+        if ($('price').textContent === (ltp ? fmtPrice(ltp) : 'Stale') && $('live-dot').hidden === !ltp) return;
+        if (!ltp) {
+            $('live-dot').hidden = true;
+            $('trend').hidden = true;
+            $('price').textContent = 'Stale';
+            return;
+        }
+        $('live-dot').hidden = false;
+        $('trend').hidden = false;
         $('price').textContent = fmtPrice(ltp);
         const up = ltp >= (all.at(-1)?.c ?? ltp);
         $('trend').className = 'trend ' + (up ? 'up' : 'down');
@@ -198,7 +233,7 @@ function requestAuto() {
 function flushAuto() {
     if (!pendingAuto || busy || loading || booting || !manifest) return;
     pendingAuto = false;
-    if (S.live && S.autoPredict && S.offset === 0 && !csv && (!indexMode() || nifty.canRun)) void predict();
+    if (S.live && S.autoPredict && S.offset === 0 && !csv && (!indexMode() || nifty.canRun)) void predict(true);
 }
 function refreshFields() {
     for (const [k, el] of inputs){
@@ -277,7 +312,7 @@ function modelInfo() {
     const m = manifest.models.base;
     const tok = manifest.tokenizers.tokbase;
     return {
-        label: m.label,
+        label: brand.model,
         maxContext: m.max_context,
         files: [
             tok.enc,
@@ -286,7 +321,7 @@ function modelInfo() {
             m.s2
         ],
         params: m.params,
-        source: m.source
+        source: brand.engine
     };
 }
 function contextBase() {
@@ -564,7 +599,7 @@ const SECTIONS = [
         ]
     },
     {
-        title: t('Backtest'),
+        title: brand.backtest,
         icon: 'history',
         open: false,
         fields: [
@@ -844,7 +879,7 @@ function updateHints() {
     const overflow = Math.min(S.lookback, info.maxContext) + S.horizon > info.maxContext;
     hints.get('fastWindow').textContent = !overflow ? t('Sin efecto ahora: contexto y horizonte caben en las {n} velas del modelo.', {
         n: info.maxContext
-    }) : S.fastWindow ? t('Más rápido, pero el modelo ve hasta 64 velas menos de historia y el resultado se aparta del Kronos original.') : t('Exacto como el Kronos original, pero cada vela pasado el límite recalcula todo el contexto y tarda más.');
+    }) : S.fastWindow ? t('Más rápido, pero el modelo ve hasta 64 velas menos de historia y el resultado se aparta del modelo de referencia.') : t('Exacto como el modelo de referencia, pero cada vela pasado el límite recalcula todo el contexto y tarda más.');
     for (const k of [
         'samples',
         'batch',
@@ -892,6 +927,11 @@ async function loadData(minCount = 0) {
         pinned = [];
         $('sc-past').hidden = true;
         all = [];
+        chart.instrument(indexMode() ? 'nifty-' + mode : csv ? csv.name + ':' + csv.stepMs : [
+            S.source,
+            S.symbol,
+            S.interval
+        ].join(':'));
         chart.setCandles([], true);
         chart.setForecast(null, []);
         $('price').textContent = '—';
@@ -971,9 +1011,23 @@ function wireLive() {
     unsubscribe = null;
     const on = S.live && !csv && all.length > 0;
     $('live-dot').hidden = !on;
-    if (!on) return;
+    if (!on) {
+        chart.live(undefined, '', '', false, []);
+        return;
+    }
+    const emptyHistory = [];
+    const updateTime = ()=>{
+        const now = Date.now(), last = all.at(-1);
+        if (!last) return;
+        const interval = clock(now, stepMs, last.t);
+        const forming = last.t === interval.start;
+        chart.live(undefined, forming ? interval.text : 'STALE DATA', forming ? interval.tone : '', forming, emptyHistory);
+        $('live-dot').hidden = !forming;
+    };
+    const pulse = window.setInterval(updateTime, 1000);
+    updateTime();
     const token = dataToken;
-    unsubscribe = subscribe(sourceById(S.source), S.symbol, S.interval, (c)=>{
+    const stop = subscribe(sourceById(S.source), S.symbol, S.interval, (c)=>{
         if (token !== dataToken) return;
         const last = all[all.length - 1];
         if (c.t < last.t) return;
@@ -981,12 +1035,17 @@ function wireLive() {
         if (isNew) all.push(c);
         else all[all.length - 1] = c;
         chart.updateLast(c);
+        updateTime();
         renderPrice();
         if (isNew) {
             renderAll();
             requestAuto();
         }
     });
+    unsubscribe = ()=>{
+        clearInterval(pulse);
+        stop();
+    };
 }
 function renderPrice() {
     const last = all[all.length - 1];
@@ -1157,9 +1216,11 @@ async function bootEngine(backend) {
             state: ready.backend === 'webgpu' ? 'gpu' : 'cpu',
             threads: ready.threads
         });
+        nifty.engineState('READY | ' + ready.backend.toUpperCase());
         const summary = ready.backend === 'webgpu' ? `WebGPU${gpuLabel ? ` · ${gpuLabel}` : ''}` : `CPU · ${ready.threads} ${ready.threads === 1 ? t('hilo') : t('hilos')}`;
         log(`${t('Motor')}: ${summary}${ready.backend === 'wasm' && !crossOriginIsolated ? ` ${t('(sin aislamiento de origen: un solo hilo)')}` : ''}`);
     } catch (e) {
+        nifty.engineState('MODEL ERROR');
         renderEngine({
             state: 'error',
             error: e.message
@@ -1211,6 +1272,7 @@ function progressEvents(prefix = '') {
 }
 function setBusy(on) {
     busy = on;
+    nifty.engineState(on ? 'GENERATING FORECAST' : 'READY | ' + engine.backend.toUpperCase());
     $('progress').hidden = !on;
     syncButtons();
     $('btn-cancel').hidden = !on;
@@ -1281,7 +1343,14 @@ async function withFallback(job) {
         return job();
     }
 }
-async function predict() {
+async function predict(automatic = false) {
+    if (indexMode()) {
+        if (busy || !nifty.canRun) return;
+        return nifty.issue(()=>generate(automatic));
+    }
+    return generate(automatic);
+}
+async function generate(automatic) {
     if (busy || booting || loading || !manifest || indexMode() && !nifty.canRun) return;
     const token = dataToken, epoch = viewEpoch, snapshot = {
         ...S
@@ -1299,22 +1368,31 @@ async function predict() {
     setBusy(true);
     notice(null);
     try {
+        const started = nifty.clock.now(), confirmedAt = nifty.confirmedAt;
         const f = await withFallback(()=>runForecast(base, endIdx, snapshot.samples, progressEvents(), snapshot, engine, step));
+        const finished = nifty.clock.now();
         if (token !== dataToken) return;
         if (indexMode()) {
-            if (!nifty.accept(f) || epoch !== viewEpoch) {
+            Object.assign(f.settings, {
+                automatic: automatic ? 1 : 0,
+                backend: engine.backend,
+                batch: Math.min(snapshot.batch, snapshot.samples),
+                confirmedAt
+            });
+            const accepted = await nifty.accept(f, started, finished, automatic);
+            if (!accepted || epoch !== viewEpoch) {
                 log('Late forecast logged. Current chart preserved.');
                 return;
             }
             lastNifty = f;
-            $('sc-past').hidden = true;
         } else if (S.live && S.autoPredict && pendingAuto) {
             log('A newer candle arrived. Updating the forecast.');
             return;
         }
+        if (indexMode() && !$('sc-past').hidden) return;
         current = f;
         chart.setForecast(current, pinned);
-        chart.focus();
+        if (!automatic && !indexMode()) chart.focus();
         log(`${f.label}: ${t('{n} velas', {
             n: f.times.length
         })}${f.samples ? ` × ${t('{n} trayectorias', {
@@ -1377,6 +1455,10 @@ async function runBacktest() {
         for (const [i, end] of ends.entries()){
             if (epoch !== testEpoch) return;
             progress.textContent = 'Window ' + (i + 1) + ' of ' + ends.length + ' · CPU';
+            while(busy || pendingAuto && S.autoPredict && S.live && !loading && !booting){
+                await new Promise((resolve)=>setTimeout(resolve, 100));
+                if (epoch !== testEpoch) return;
+            }
             const f = await runForecast(base, end, config.btSamples, {}, config, worker, step);
             if (epoch !== testEpoch) return;
             const sc = score(f, actual);
@@ -1386,7 +1468,7 @@ async function runBacktest() {
             });
             renderBacktest();
         }
-        log('Backtest · ' + info.label + ' · ' + run.rows.length + ' windows');
+        log(brand.backtest + ' · ' + info.label + ' · ' + run.rows.length + ' windows');
     } catch (e) {
         if (epoch === testEpoch && !(e instanceof CancelError)) {
             notice('Backtest: ' + e.message);
@@ -1419,6 +1501,7 @@ function renderLegend() {
     const items = [];
     const f = current;
     if (f) {
+        items.push(h('span', {}, (document.documentElement.lang === 'es' ? 'Pronostico' : 'Forecast') + ' | ' + brand.model));
         if (S.median) items.push(h('span', {}, h('i', {
             class: 'line',
             style: 'border-color: var(--accent)'
@@ -1673,7 +1756,22 @@ function renderBacktest() {
         t('Habilidad'),
         t('En banda')
     ].map((x)=>h('th', {}, x));
-    el.replaceChildren(tiles, h('div', {
+    el.replaceChildren(tiles, ...indexMode() ? [
+        backtestView(bt.rows.flatMap(({ forecast: f })=>{
+            const summary = summarize(f);
+            const actual = all.find((b)=>b.t === f.times[0]);
+            return actual ? [
+                {
+                    prior: f.anchor.c,
+                    target: actual.t,
+                    actual: actual.c,
+                    pred: summary.endMedian,
+                    lo: summary.endLo,
+                    hi: summary.endHi
+                }
+            ] : [];
+        }))
+    ] : [], h('div', {
         class: 'section-title'
     }, t('Por ventana (pulsa una fila para verla en el gráfico)')), h('div', {
         class: 'scroll-card card'
@@ -1685,7 +1783,10 @@ function renderBacktest() {
     }, t('Pocas ventanas dicen poco: con menos de 30 las diferencias suelen ser ruido. «Previsto» y «Real» son la variación entre el último cierre del contexto y el final del horizonte.')));
 }
 function showForecast(f) {
-    if (indexMode()) $('sc-past').hidden = false;
+    if (indexMode()) {
+        $('sc-past').hidden = false;
+        chart.live(undefined, '', '', false, nifty.records);
+    }
     current = f;
     chart.setForecast(current, pinned);
     chart.focus();
@@ -1865,7 +1966,7 @@ function exportAs(kind) {
     const f = current;
     if (!f) return;
     const stamp = new Date(f.anchor.t).toISOString().slice(0, 16).replace(/[:T]/g, '-');
-    const name = `${csv ? 'csv' : S.symbol}-${f.model.replace(':', '-')}-${stamp}`;
+    const name = `${csv ? 'csv' : S.symbol}-${filename}-${stamp}`;
     if (kind === 'png') {
         chart.screenshot().toBlob((b)=>b && download(`${name}.png`, b));
         return;
@@ -1879,8 +1980,8 @@ function exportAs(kind) {
         return;
     }
     const payload = {
-        model: f.label,
-        source: f.model,
+        model: brand.model,
+        source: brand.engine,
         pair: pairLabel(),
         anchor: {
             time: new Date(f.anchor.t).toISOString(),
@@ -1912,6 +2013,7 @@ function wireActions() {
     $('sc-bitcoin').onclick = ()=>market('binance');
     $('sc-index').onclick = ()=>market('nifty');
     $('sc-return').onclick = ()=>{
+        chart.setCandles(all);
         current = lastNifty;
         $('sc-past').hidden = true;
         chart.setForecast(current, pinned);
@@ -1940,6 +2042,10 @@ function wireActions() {
         toast(t('Predicción fijada. Lanza otra para compararlas.'));
     });
     $('btn-clear').addEventListener('click', ()=>{
+        if (indexMode()) {
+            $('sc-return').click();
+            return;
+        }
         current = null;
         pinned = [];
         $('sc-past').hidden = true;
@@ -2024,6 +2130,15 @@ async function main() {
     chart = new ForecastChart($('chart'), chartColors(), viewOptions());
     applyTheme();
     wireActions();
+    document.addEventListener('visibilitychange', ()=>{
+        if (!document.hidden) nifty.resume();
+    });
+    document.title = brand.app + ' | ' + brand.title;
+    $('sc-history-tab').title = brand.history;
+    document.querySelector('[data-tab=backtest]').title = brand.backtest;
+    $('engine-btn').title = brand.engine;
+    $('engine-btn').setAttribute('aria-label', brand.engine);
+    $('sc-panel').setAttribute('aria-label', brand.data);
     renderAll();
     selectTab('summary');
     updateTabFade();
@@ -2031,11 +2146,30 @@ async function main() {
         selectTab('summary');
         updateTabFade();
     });
-    log(t('Kronos WebGPU · aislamiento de origen: {i} · núcleos: {n}', {
+    log(t('WebGPU · aislamiento de origen: {i} · núcleos: {n}', {
         i: crossOriginIsolated ? t('sí') : t('no'),
         n: navigator.hardwareConcurrency ?? '?'
     }));
     booting = true;
+    let starting = true;
+    await connection(async (connected)=>{
+        if (connected || indexMode()) {
+            S.source = 'nifty';
+            mode = connected ? 'live' : 'demo';
+            rememberMode();
+            switchProfile();
+            if (!starting) {
+                setSelect('source', 'nifty');
+                if (connected) {
+                    S.live = true;
+                    S.autoPredict = true;
+                }
+                await loadData();
+            }
+        }
+    });
+    starting = false;
+    if (mode !== 'demo' && !document.body.hasAttribute('data-broker')) mode = 'demo';
     const data = loadData();
     try {
         manifest = await loadManifest();
@@ -2044,7 +2178,9 @@ async function main() {
         log(t('Catálogo: {n} archivos de modelo', {
             n: allFiles(manifest).length
         }));
+        log('Initializing ' + brand.engine);
         await startEngine();
+        log(brand.model + ' is ready');
     } catch (e) {
         notice(e.message);
     }

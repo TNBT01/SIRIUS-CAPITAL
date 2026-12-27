@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
-import { STEP, dateIST, regular, slot, cutoff, measure } from '../src/nifty/core.ts';
+import { setSession, STEP, dateIST, regular, slot, cutoff, measure } from '../src/nifty/core.ts';
 const DAY = 86400000;
 export const INDEX = 'NSE_INDEX|Nifty 50';
 export const joinKey = (key) => encodeURIComponent(key) + '/minutes/5';
@@ -143,11 +143,11 @@ export function makeMarket(token, { web = fetch, clock = Date.now, roster = memb
     for (const [k, x] of cache) if (x.until < now) cache.delete(k);
     return item.promise;
   }
-  async function request(path, lane = 'authorize') {
-    if (!token) throw Error('Private mode requires an Upstox token. Start PRIVATE.cmd locally.');
+  async function request(path, lane = 'authorize', version='v3') {
+    if (!token) throw Error('Connect your Upstox token.');
     if (clock() < (cooldowns.get(lane) ?? 0)) throw Error('Upstox HTTP 429 · Rate limited; waiting before retry.');
     let r;
-    try { r = await web('https://api.upstox.com/v3/' + path, {
+    try { r = await web('https://api.upstox.com/'+version+'/' + path, {
       headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
       signal: AbortSignal.timeout(11000),
       redirect: 'error',
@@ -158,10 +158,11 @@ export function makeMarket(token, { web = fetch, clock = Date.now, roster = memb
       health.error = 'Upstox HTTP ' + r.status + ([401, 403].includes(r.status) ? ' · Verify your access token.' : ' · Retry later.');
       throw Error(health.error);
     }
-    health.auth = 'Authenticated';
-    health.error = '';
+
     const doc = await r.json();
     if (doc.status !== 'success' || !doc.data) throw Error('Upstox returned no data.');
+    if (health.auth !== 'Auth failed') health.auth='Authenticated';
+    health.error='';
     return doc.data;
   }
   async function candles(key, day, from) {
@@ -174,11 +175,32 @@ export function makeMarket(token, { web = fetch, clock = Date.now, roster = memb
     const now = clock(),
       today = dateIST(now),
       target = cutoff(now);
+    let schedule;
+    if (live) {
+      try {
+        schedule = await once('session'+today, 900000,async()=>{
+          const exchanges = await request('market/timings/'+today,'hours','v2');
+          if (!Array.isArray(exchanges)) throw Error('Unavailable exchange schedule.');
+          const hours = exchanges.filter(x=>x.exchange==='NSE').map(x=>({start:Number(x.start_time),end:Number(x.end_time)}));
+          if (hours.some(h=>!Number.isSafeInteger(h.start) || !Number.isSafeInteger(h.end) || h.end<=h.start ||
+              dateIST(h.start)!==today || dateIST(h.end-1)!==today)) throw Error('Invalid market timings.');
+          hours.sort((a,b)=>a.start-b.start);
+          setSession(today,hours);
+          return hours;
+        });
+      } catch {
+        if (health.auth==='Auth failed') throw Error('Authentication failed.');
+        schedule=undefined;
+      }
+    }
     const history = await once('history' + today, 1800000, () => candles(INDEX, dateIST(now - DAY), dateIST(now - 27 * DAY)));
-    let rows = history;
-    if (live && regular(Date.parse(today + 'T09:15:00+05:30'))) {
+    let rows = history, forming;
+    if (live && (schedule ? schedule.length>0 && now>=schedule[0].start : regular(Date.parse(today + 'T09:15:00+05:30')))) {
       const intraday = await once('index' + target, 3300, () => candles(INDEX));
       rows = history.concat(intraday);
+      // The current REST row is visual only, even if fetching straddled a close.
+      const current = intraday.filter(row => Date.parse(row[0]) === target);
+      if (current.length) forming = clean(current, target + STEP)[0];
     }
     const bars = sessions(clean(rows, now), now);
     if (bars.length < 152) throw Error('Insufficient complete NIFTY history.');
@@ -186,7 +208,7 @@ export function makeMarket(token, { web = fetch, clock = Date.now, roster = memb
       health.confirmed = bars.at(-1).t + STEP;
       health.candles = live && bars.at(-1).t + STEP === target ? 'Current' : 'Historical';
     }
-    return { bars, now: clock() };
+    return { bars, forming, now: clock(), schedule };
   }
   const members = (day = dateIST(clock())) => once('roster' + day, 86400000, () => roster(day, dateIST(clock()), web));
   async function breadth(target) {
@@ -238,6 +260,7 @@ export function makeMarket(token, { web = fetch, clock = Date.now, roster = memb
   return {
     snapshot: async live => { try { return await snapshot(live); } catch (e) { if (live || health.confirmed == null) health.candles = 'Unavailable'; throw e; } },
     breadth, members, connected: Boolean(token), status: () => ({ ...health }),
+    validate: () => request('market-quote/ltp?instrument_key=' + encodeURIComponent(INDEX)),
     authorize: () => request('feed/market-data-feed/authorize'),
   };
 }

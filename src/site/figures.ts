@@ -97,7 +97,7 @@ export function tokensFigure(host: HTMLElement, d: DemoData): void {
     const s2Top = s1Top + stackH + 22;
     const idsY = s2Top + stackH + 18;
     const H = idsY + (colW >= 34 ? 8 : -10);
-    const s = svg(W, H, t('Las últimas 12 velas del ejemplo y las dos fichas de 10 bits en que las convierte el tokenizador de Kronos'));
+    const s = svg(W, H, t('Las últimas 12 velas del ejemplo y las dos fichas de 10 bits en que las convierte el tokenizador del modelo'));
     const lo = Math.min(...items.map((i) => i.c[3]!));
     const hi = Math.max(...items.map((i) => i.c[2]!));
     const y = (p: number) => top + ((hi - p) / (hi - lo || 1)) * candleH;
@@ -238,8 +238,8 @@ export function workFigure(host: HTMLElement, d: DemoData): void {
   // Here: the context once, shared by all samples, then one token per sample and step.
   const ours = T + (P - 1) * S;
   const rows = [
-    { label: t('Kronos original'), value: upstream, cls: 'bar-muted' },
-    { label: 'Kronos WebGPU', value: ours, cls: 'bar-accent' },
+    { label: t('modelo de referencia'), value: upstream, cls: 'bar-muted' },
+    { label: 'WebGPU', value: ours, cls: 'bar-accent' },
   ];
   responsive(host, (W) => {
     host.querySelector('svg')?.remove();

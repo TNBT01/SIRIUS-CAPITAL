@@ -1,30 +1,36 @@
+import { normalizeEntry } from './metrics.ts';
+import { brand } from '../brand.ts';
 import { StockTable, type StockQuote, type FeedStatus } from './stocks.ts';
 import type { Candle } from '../engine/types.ts';
 import { summarize, type Forecast } from '../forecast.ts';
-import { $, download, fmtPrice, h } from '../ui/dom.ts';
+import { $, fmtPrice, h } from '../ui/dom.ts';
 import {
   STEP,
   IST,
   agreement,
   attachBreadth,
-  byBreadth,
   cutoff,
   dateIST,
   hm,
   measure,
   practice,
   record,
+  setSession,
   regular,
   settle,
   slot,
-  stats,
   validTarget,
   type Breadth,
   type Entry,
   type Mode,
 } from './core.ts';
 
+import { timing, clock, ExchangeClock, Forming, decodeForecast, encodeForecast, archive, archived, mergeArchive } from './live.ts';
+import { historyView, thresholds } from './history.ts';
+
 type Hooks = {
+  display: (bar: Candle | undefined, label: string, tone: string, fresh: boolean, entries: Entry[]) => void;
+  review: (bars: Candle[], f: Forecast) => void;
   bars: (values: Candle[], reset: boolean, fit: boolean) => void;
   auto: () => void;
   sync: () => void;
@@ -56,6 +62,16 @@ function read<T>(key: string, otherwise: T): T {
   }
 }
 export class NiftyPanel {
+  readonly clock = new ExchangeClock();
+  private forming = new Forming();
+  private arrival = 0;
+  private publishedPrice?: number;
+  private lastPacket = 0;
+  private historyUI?: ReturnType<typeof historyView>;
+  private checking = false;
+  private boundary = 0;
+  private engine = 'MODEL LOADING';
+  private socketLost = false;
   hooks: Hooks;
   mode: Mode = 'demo';
   active = false;
@@ -84,28 +100,94 @@ export class NiftyPanel {
   private ledger: Entry[] = [];
   private missed: number[] = [];
   private saved = true;
-  private lastAttempt = 0;
   private tickInfo = '';
   private windowStart = 0;
   private lastCheck = 0;
   constructor(hooks: Hooks) {
     this.hooks = hooks;
+    $('sc-panel').prepend(h('div', { id: 'sc-clock' }), h('div', { id: 'sc-engine' }));
+    window.addEventListener('storage', e => {
+      if (!this.active || !this.live || e.key !== this.key) return;
+      const old = this.current;
+      this.mergeSaved();
+      if (!old && this.current) this.hooks.bars(this.view, true, false);
+      this.render();
+    });
   }
+  get confirmedAt() { return this.arrival; }
   get key() {
     return 'sirius-base-1-' + this.mode;
   }
   get live() {
     return this.mode === 'live';
   }
+  get records() {return this.ledger;}
   get current() {
     return this.ledger.find((e) => e.target === this.target);
   }
   get canRun() {
     return (
-      this.active && (!this.live || (this.liveEnabled && this.candlesReady && this.feed?.state !== 'Market closed')) && !!this.target && !this.current && validTarget(this.view, this.target, Date.now(), this.live)
+      this.active && (!this.live || (this.liveEnabled && this.candlesReady && this.openMarket && this.feed?.auth !== 'Auth failed' && this.feed?.auth !== 'Missing token')) && !!this.target && !this.current && validTarget(this.view, this.target, this.clock.now(), this.live)
     );
   }
+  private get openMarket() {
+    return regular(cutoff(this.clock.now())) && this.feed?.state !== 'Market closed' &&
+      (this.feed?.exchange == null || this.feed.exchange === 2);
+  }
+  engineState(label: string) {
+    this.engine = label;
+    if (this.active) this.pulse();
+  }
+  resume() {
+    if (!this.active || !this.live || !this.liveEnabled) return;
+    this.pulse();
+    if(!this.checking && (!this.candlesReady || this.socketLost)) {
+      clearTimeout(this.timer);
+      void this.refresh(this.seq);
+    }
+  }
+  private pulse() {
+    const now = this.clock.now();
+    const { start, end, text, tone } = clock(now);
+    const active = this.live && this.liveEnabled;
+    const open = active && this.openMarket;
+    const fresh = open && !this.socketLost && this.feed?.index === 'Live' && this.feed.auth !== 'Auth failed' &&
+      now - this.lastTick <= 30000 && cutoff(this.lastTick) === start;
+    const disconnected = this.feed?.auth === 'Auth failed' || this.feed?.auth === 'Missing token';
+    const label = !active ? '' : !open ? 'MARKET CLOSED' : disconnected ? 'AUTH ERROR' : text;
+    const bar = open && this.forming.bar?.t === start ? this.forming.bar : undefined;
+    if (active && this.boundary !== start) {
+      this.target = 0;
+      this.boundary = start;
+      if (this.view.length) this.hooks.bars(this.view, true, false);
+      this.candlesReady = false;
+      this.hooks.sync();
+      if (!this.checking) {
+        clearTimeout(this.timer);
+        void this.refresh(this.seq);
+      }
+    }
+    this.hooks.display(bar, label, open ? tone : '', fresh, this.ledger);
+    const summary = $('sc-clock');
+    summary.dataset.tone = open ? tone : '';
+    summary.textContent = active ? 'NIFTY 50 | 5m IST | ' + (open ? hm(start) + ' - ' + hm(end) + ' | ' + text +
+      ' remaining | Next close ' + time(end) : label) + ' | ' +
+      (fresh && bar ? fmtPrice(bar.c) + (this.forming.partial ? ' (partial OHLC)' : '') : 'No fresh quote') +
+      (this.stockCutoff ? ' | Confirmed through ' + hm(this.stockCutoff) : '') : names[this.mode] + ' | 5m IST';
+    const current = this.current;
+    const engine = $('sc-engine');
+    engine.title = current ? 'Target '+time(current.target)+' IST | Issued '+time(current.issued)+' IST | '+current.source : this.status;
+    engine.textContent = this.engine + ' | ' + (current && current.target===start && open ? 'FORECAST READY' : open && !this.candlesReady ?
+      'WAITING FOR CONFIRMED CANDLE' : this.status);
+    if (active) this.hooks.quote(fresh && bar ? bar.c : 0, fresh ? this.lastTick : 0);
+    if (active && !fresh && this.lastTick && now - this.lastTick > 30000) $('sc-tick').textContent = 'STALE DATA | ' + time(this.lastTick) + ' IST';
+  }
   close() {
+    this.forming = new Forming();
+    this.historyUI = undefined;
+    this.boundary = this.lastPacket = this.arrival = this.lastTick = 0;
+    this.socketLost = this.checking = false;
+    this.publishedPrice = undefined;
     this.seq++;
     this.active = false;
     clearTimeout(this.timer);
@@ -125,8 +207,7 @@ export class NiftyPanel {
     this.view = [];
     this.tickInfo = '';
     this.saved = true;
-    this.lastTick = 0;
-    this.lastAttempt = 0;
+    this.publishedPrice = undefined;
     this.lastCheck = 0;
     $('sc-panel').hidden = true;
     $('sc-history-tab').hidden = true;
@@ -134,23 +215,18 @@ export class NiftyPanel {
   // Keep a single chart per mode for a pending forecast across reloads.
   restore(): Forecast | null {
     const entry = this.current;
-    if (!entry) return null;
+    if (!entry || entry.expired) return null;
     try {
-      const raw = JSON.parse(localStorage.getItem(this.key + '-chart') ?? 'null');
-      if (!raw || raw.issued !== entry.issued) return null;
-      const f = raw.f as Forecast;
-      if (f.times.length !== 1 || f.times[0] !== entry.target || f.anchor.t !== entry.target - STEP || f.anchor.c !== entry.prior) return null;
-      f.q = f.q.map((q) => Float64Array.from(q));
-      f.paths = f.paths?.map((p) => Float32Array.from(p));
-      if (summarize(f).endMedian !== entry.pred) return null;
-      return f;
+      return decodeForecast(localStorage.getItem(this.key + '-chart') ?? 'null', entry);
     } catch {
       return null;
     }
   }
   private save() {
     try {
-      localStorage.setItem(this.key, JSON.stringify(this.ledger));
+      this.mergeSaved();
+      localStorage.setItem(this.key, JSON.stringify(this.ledger, (key, value) =>
+        (key === 'snapshot' || key === 'contextBars') ? undefined : value));
       localStorage.setItem(this.key + '-missed', JSON.stringify(this.missed));
     } catch {
       this.saved = false;
@@ -158,21 +234,36 @@ export class NiftyPanel {
   }
   private loadHistory() {
     if (this.haveHistory) return;
-    this.ledger = read<Entry[]>(this.key, []);
+    this.ledger = read<Entry[]>(this.key, []).map(normalizeEntry);
     this.missed = read<number[]>(this.key + '-missed', []);
     this.haveHistory = true;
   }
   async open(mode: Mode, liveEnabled: boolean) {
     this.close();
     this.active = true;
+    this.clock.offset = 0;
     this.mode = mode;
     this.liveEnabled = liveEnabled;
     this.ledger = [];
     this.missed = [];
     this.haveHistory = false;
     this.loadHistory();
+    if (this.live) {
+      const version = this.seq;
+      try {
+        const restored = await mergeArchive(this.key,this.ledger,true);
+        if (version !== this.seq) return;
+        this.ledger = restored.map(normalizeEntry);
+        const targets = new Set(this.ledger.map(r=>r.target));
+        this.missed = this.missed.filter(t=>!targets.has(t));
+        this.save();
+        const last = this.ledger.find(r=>!r.expired && r.snapshot);
+        if (last) localStorage.setItem(this.key+'-chart',last.snapshot!);
+      } catch { this.saved=false; }
+      if (version !== this.seq) return;
+    }
     this.status = 'Loading completed candles…';
-    this.windowStart = cutoff(Date.now());
+    this.windowStart = this.boundary = cutoff(this.clock.now());
     $('sc-panel').hidden = false;
     $('sc-history-tab').hidden = false;
     $('sc-switch').replaceChildren(
@@ -248,7 +339,10 @@ export class NiftyPanel {
     this.stock = value;
     this.stockAt = Date.now();
     const row = this.current;
-    if (attachBreadth(row, value, this.stockAt)) this.save();
+    if (attachBreadth(row, value, this.stockAt)) {
+      this.save();
+      if (row && this.live) void archive(this.key,row).catch(()=>{this.saved=false;});
+    }
     if (this.live && this.liveEnabled && value.missing && Date.now() < target + 60000) {
       clearTimeout(this.breadthTimer);
       this.breadthTimer = window.setTimeout(() => { if (seq === this.seq && this.stockCutoff === target) void this.breadth(); }, 3500);
@@ -269,8 +363,8 @@ export class NiftyPanel {
     if (!this.liveEnabled) { el.textContent = 'Live updates paused'; return; }
     const f = this.feed;
     el.textContent = f
-      ? f.state + ' | Broker: ' + f.auth + ' | Index: ' + f.index +
-        (f.indexTime ? ' ' + time(f.indexTime) + ' IST (' + Math.max(0, Math.floor((Date.now() - f.indexTime) / 1000)) + 's old)' : '') +
+      ? f.state + ' | Broker: ' + f.auth + ' | Stream: ' + (f.socket ?? f.state) + ' | Index: ' + (this.socketLost ? 'STALE DATA' : f.index) +
+        (f.indexTime ? ' ' + time(f.indexTime) + ' IST (' + Math.max(0, Math.floor((this.clock.now() - f.indexTime) / 1000)) + 's old)' : '') +
         (f.feedTime ? ' | Feed ' + time(f.feedTime) + ' IST' : '') +
         ' | Stocks: ' + f.fresh + '/50 fresh, ' + f.stale + ' stale, ' + f.missing + ' missing' +
         ' | Confirmed candles: ' + f.candles + (f.confirmed ? ' ' + time(f.confirmed) + ' IST' : '') +
@@ -284,51 +378,99 @@ export class NiftyPanel {
     const seq = this.seq;
     const apply = (f: FeedStatus) => {
       if (seq !== this.seq || stream !== this.stream) return;
+      const wasClosed = !this.openMarket;
+      const restored=this.feed?.auth==='Auth failed' && f.auth==='Authenticated';
       this.feed = f;
+      if (f.auth === 'Auth failed' || f.auth === 'Missing token') {
+        stream.close();
+        clearTimeout(this.timer);
+        window.dispatchEvent(new Event('broker-expired'));
+      }
+      if (restored && this.canRun) this.hooks.auto();
+      if (wasClosed && this.openMarket && !this.checking) {
+        clearTimeout(this.timer);
+        void this.refresh(seq);
+      }
       this.showConnection();
       this.hooks.sync();
     };
+    let polling=false;
     const check = async () => {
-      try { apply(await api<FeedStatus>('status')); }
+      if (polling) return;
+      polling=true;
+      try {
+        const sent = Date.now();
+        const status = await api<FeedStatus>('status');
+        if (seq !== this.seq) return;
+        if (status.serverNow) this.clock.sync(status.serverNow, sent, Date.now());
+        if (!this.lastPacket || this.socketLost || status.auth==='Missing token' || status.auth==='Auth failed') apply(status);
+      }
       catch { if (seq === this.seq && stream === this.stream) $('sc-connection').textContent = 'Connection unavailable. Retry locally.'; }
+      finally {polling=false;}
     };
     stream.onmessage = ev => {
       if (stream !== this.stream) return;
-      const data = JSON.parse(ev.data) as { status: FeedStatus; index: { price: number; time: number | null } | null; stocks: StockQuote[] };
+      const data = JSON.parse(ev.data) as { status: FeedStatus; candle?: Candle & {time:number}; index: { price: number; time: number | null; cp?: number } | null; stocks: StockQuote[] };
+      const recovering = this.socketLost;
+      this.socketLost = false;
+      this.lastPacket = Date.now();
+      if (data.status.serverNow) this.clock.sync(data.status.serverNow, this.lastPacket, this.lastPacket);
+      if (recovering && !this.checking) {
+        clearTimeout(this.timer);
+        void this.refresh(seq);
+      }
       apply(data.status);
       this.quotes = data.stocks;
       const q = data.index;
-      if (q?.time && data.status.index === 'Live' && Number.isFinite(q.price) && q.time >= this.lastTick && Math.abs(q.time - Date.now()) <= 30000) {
+      if (q?.time && data.status.index === 'Live' && this.openMarket && this.forming.tick(q.price, q.time, this.clock.now())) {
+        if (data.candle) this.forming.envelope(data.candle);
         this.lastTick = q.time;
-        this.tickInfo = 'Live quote | ' + time(q.time) + ' IST';
-        this.hooks.quote(q.price, q.time);
-      } else {
+        this.publishedPrice = q.price;
+        this.tickInfo = 'Live quote | ' + time(q.time) + ' IST' + (q.cp ? ' | Day ' + price(q.price - q.cp) + ' (' + ((q.price / q.cp - 1) * 100).toFixed(2) + '%)' : '');
+      } else if (data.candle && data.status.index === 'Live' && this.openMarket) {
+        this.forming.envelope(data.candle);
+      } else if (data.status.index !== 'Live' || !q?.time) {
         this.tickInfo = q?.time ? data.status.index + ' | ' + time(q.time) + ' IST' : 'Waiting for index quote';
       }
       $('sc-tick').textContent = this.tickInfo;
+      this.pulse();
       this.stockTable?.update(this.stock, this.quotes, true);
     };
-    stream.onerror = () => { void check(); };
+    stream.onerror = () => {
+      if (seq !== this.seq) return;
+      this.socketLost = true;
+      if (stream.readyState === EventSource.CLOSED) window.dispatchEvent(new Event('broker-expired'));
+      this.pulse();
+      void check();
+    };
     void check();
+    let checked = Date.now();
     this.heartbeat = window.setInterval(() => {
-      if (stream.readyState !== EventSource.OPEN) void check();
-      if (this.lastTick && Date.now() - this.lastTick > 30000) {
-        this.tickInfo = 'Quote delayed | ' + time(this.lastTick) + ' IST';
-        $('sc-tick').textContent = this.tickInfo;
-      }
-      if (this.target && cutoff(Date.now()) !== this.target) this.hooks.sync();
-    }, 3000);
+      if (Date.now() - checked > 30000) { checked = Date.now(); void check(); }
+      if (Date.now() - this.lastPacket > 5000) this.socketLost = true;
+        if (this.socketLost) $('sc-connection').textContent = 'Reconnecting | STALE DATA | ' + (this.feed?.auth ?? 'Checking broker');
+      this.pulse();
+    }, 1000);
   }
   private async refresh(seq: number) {
+    if (seq !== this.seq || this.checking) return;
+    this.checking = true;
     let wait = 9000;
     try {
-      const { bars, now } = await api<{ bars: Candle[]; now: number }>('candles?mode=live');
+      const sent = Date.now();
+      const { bars, now, forming, schedule } = await api<{ bars: Candle[]; now: number; forming?: Candle; schedule?:{start:number;end:number}[] }>('candles?mode=live');
       if (seq !== this.seq) return;
-      const last = bars.at(-1),
-        t = cutoff(Date.now());
-      if (!last || Math.abs(now - Date.now()) > 30000) throw Error('Check your system clock and data latency.');
+      this.clock.sync(now, sent, Date.now());
+      const received = this.clock.now();
+      if (schedule) setSession(dateIST(now),schedule);
+      if (forming) this.forming.recover(forming, received);
+      const last = bars.at(-1), t = cutoff(received);
+      if (!last || Math.abs(now - received) > 30000 || last.t + STEP > now) throw Error('Check your system clock and data latency.');
       this.loadHistory();
       const fresh = validTarget(bars, t, now, true);
+      if (fresh && this.target === t && this.current && !this.current.expired && !this.candlesReady)
+        this.hooks.bars(this.view,true,false);
+      if (fresh && this.target !== t) this.arrival = received;
       this.candlesReady = fresh;
       const next = fresh ? t : 0;
       if (this.liveEnabled) {
@@ -339,13 +481,22 @@ export class NiftyPanel {
           this.missed.unshift(bar.t);
           this.hooks.log('No saved forecast for ' + hm(bar.t) + ' IST.');
         }
-        this.missed.splice(500);
+
         this.lastCheck = Math.min(t, last.t + STEP);
       }
-      settle(this.ledger, bars);
+      this.mergeSaved();
+      if (settle(this.ledger, bars, true)) {
+        const settled = this.ledger.filter(row=>row.actual!=null && row.target>=bars[0]!.t);
+        void mergeArchive(this.key,settled).catch(()=>{this.saved=false;this.history();});
+      }
       this.save();
       const reset = this.target !== next || !this.view.length,
-        changed = reset || this.view.at(-1)?.t !== last.t;
+        changed = reset || this.view.length!==bars.length || this.view.some((before,i)=>{
+          const next=bars[i]!;
+          return before.t!==next.t || before.o!==next.o || before.c!==next.c || before.h!==next.h || before.l!==next.l;
+        });
+      // The first server sync can move the client across a five-minute boundary.
+      this.boundary = t;
       this.target = next;
       const newStockCutoff = last.t + STEP;
       const stockReset = this.stockCutoff !== newStockCutoff;
@@ -362,28 +513,29 @@ export class NiftyPanel {
         this.hooks.bars(bars, reset, first);
       }
       const open = regular(t);
+      const sessionLabel = schedule?.length===0 ? 'Exchange holiday' :
+        schedule?.some(x=>x.start>received) ? 'Pre-market' : schedule ? 'Market closed' : 'Outside regular hours';
       this.status = !this.liveEnabled
         ? 'Paused · enable Live updates to resume'
         : fresh
           ? 'Completed bars only · same-session targets'
           : open && slot(t) === 0
-            ? 'First target starts at 09:20 IST'
+            ? 'First target starts at '+hm(t+STEP)+' IST'
             : open
-              ? 'Waiting for the last completed 5m bar'
-              : 'Outside normal trading hours · use replay';
+              ? 'WAITING FOR CONFIRMED CANDLE'
+              : sessionLabel+' | Use replay';
       if (this.liveEnabled) this.connect();
       this.render();
       if (stockReset) void this.breadth();
-      if (next && this.liveEnabled && next !== this.lastAttempt && this.canRun) {
-        this.lastAttempt = next;
+      if (next && this.liveEnabled && this.canRun) {
         this.hooks.auto();
       }
-      wait = fresh && this.feed?.state !== 'Market closed' ? Math.max(1500, t + STEP - Date.now() + 1100) : open ? 6000 : 45000;
+      wait = fresh && this.feed?.state !== 'Market closed' ? Math.max(1500, t + STEP - this.clock.now() + 200) : open ? 6000 : 45000;
     } catch (e) {
       if (seq !== this.seq) return;
       this.status = (e as Error).message;
       this.candlesReady = false;
-      if (!this.current || cutoff(Date.now()) !== this.target) {
+      if (!this.current || cutoff(this.clock.now()) !== this.target) {
         this.target = 0;
         this.stock = undefined;
         if (this.view.length) this.hooks.bars(this.view, true, false);
@@ -391,16 +543,61 @@ export class NiftyPanel {
       this.render();
 
     }
-    if (seq === this.seq && this.liveEnabled) this.timer = window.setTimeout(() => void this.refresh(seq), wait);
+    if (seq !== this.seq) return;
+    if(this.boundary !== cutoff(this.clock.now())) wait=250;
+    this.pulse();
+    this.checking = false;
+    if (this.feed?.auth === 'Auth failed' || this.feed?.state === 'Market closed' || /429/.test(this.status)) wait=Math.max(wait,30000);
+    if (this.liveEnabled && this.feed?.auth!=='Auth failed') this.timer = window.setTimeout(() => void this.refresh(seq), wait);
   }
-  accept(f: Forecast) {
+  private mergeSaved() {
+    if (!this.live) return;
+    const known = new Map(this.ledger.map(e => [e.target,e]));
+    for (const saved of read<Entry[]>(this.key, [])) {
+      const local = known.get(saved.target);
+      if (!local || (saved.actual !== undefined && (saved.revisions?.length ?? 0) > (local.revisions?.length ?? -1)) || (!local.breadth && saved.breadth)) known.set(saved.target, normalizeEntry(saved));
+    }
+    this.ledger = [...known.values()].sort((a,b) => b.target - a.target);
+  }
+  async issue(job: () => Promise<void>) {
+    if (!this.live) return job();
+    const seq = this.seq, target = this.target;
+    const run = async () => {
+      if (seq !== this.seq || target !== this.target) return;
+      this.mergeSaved();
+      if (!this.current) {
+        const original = await archived(this.key,target).catch(()=>{
+          this.saved=false;
+          return undefined;
+        });
+        if(seq!==this.seq || target!==this.target) return;
+        if(original) {
+          this.ledger.unshift(normalizeEntry(original));
+          this.save();
+          if(original.snapshot) try {localStorage.setItem(this.key+'-chart',original.snapshot);} catch {this.saved=false;}
+        }
+      }
+      if (this.current) {
+        this.hooks.bars(this.view, true, false);
+        this.render();
+      } else if (this.canRun) await job();
+    };
+    if (navigator.locks) await navigator.locks.request(this.key + '-issue', run);
+    else await run();
+  }
+  async accept(f: Forecast, started: number, finished: number, automatic: boolean) {
     const target = f.times[0]!,
-      issued = Date.now();
+      issued = this.clock.now();
+    if (f.times.length !== 1 || f.anchor.t + STEP !== target || this.ledger.some(e => e.target === target)) return false;
+    const expired = this.live && timing(target,issued,thresholds) === 'Expired';
+    if (this.live && !expired && (!this.canRun || target !== this.target || issued < target ||
+        f.anchor.c !== this.view.at(-1)?.c)) return false;
     const s = summarize(f),
       mean = f.mean?.[0];
     const entry: Entry = {
       mode: this.mode,
-      model: f.label,
+      id: 'nifty50:5m:'+this.mode+':'+target,
+      model: brand.model,
       target,
       issued,
       prior: f.anchor.c,
@@ -413,20 +610,49 @@ export class NiftyPanel {
       high: mean?.h,
       low: mean?.l,
       close: mean?.c,
-      latency: f.ms,
+      latency: f.ms, started, finished, expired,
+      confirmedAt: this.live ? Number(f.settings.confirmedAt) || this.arrival : undefined,
+      settings: f.settings, backend: String(f.settings.backend),
+      source: automatic ? 'automatic' : 'manual',
+      publicationPrice: this.live && this.feed?.index === 'Live' && !this.socketLost && cutoff(this.lastTick)===target && issued - this.lastTick <= 30000 ? this.publishedPrice : undefined,
+      down: f.paths?.filter(p => p[3]! < f.anchor.c).length! / f.samples,
+      targetEnd: target+STEP,
+      direction: sign(s.endMedian-f.anchor.c),
+      movePct: (s.endMedian/f.anchor.c-1)*100,
+      q:f.q.map(level=>level[0]!),
+      flat:f.paths ? f.paths.filter(p=>p[3]===f.anchor.c).length/f.samples : undefined,
+      contextBars: this.view.filter(c => c.t < target).slice(-32),
+      snapshot: encodeForecast({ issued, f }),
       seed: f.settings.semilla,
       context: Number(f.settings.contexto),
       paths: f.samples,
-      late: this.live && issued - target > 60000,
+      late: this.live && timing(target,issued,thresholds) === 'Late',
       breadthAt: this.stock?.target === target ? this.stockAt : undefined,
       breadth: this.stock?.target === target ? this.compact() : undefined,
     };
+    const seq = this.seq;
+    if (this.live) {
+      try {
+        const stored = await archive(this.key,entry);
+        if (seq !== this.seq) return false;
+        if (stored.issued !== issued || stored.snapshot !== entry.snapshot) {
+          this.mergeSaved();
+          if (!this.current) this.ledger.unshift(normalizeEntry(stored));
+          this.render();
+          return false;
+        }
+      } catch {
+        this.saved=false;
+        if (!navigator.locks || seq !== this.seq) return false;
+      }
+    }
     const added = record(this.ledger, entry);
     if (added) {
-      try {
+      if (!this.live) void archive(this.key,entry).catch(()=>{this.saved=false;});
+      if (!expired) try {
         localStorage.setItem(
           this.key + '-chart',
-          JSON.stringify({ issued, f }, (_, v) => (v instanceof Float32Array || v instanceof Float64Array ? Array.from(v) : v)),
+          entry.snapshot!,
         );
       } catch {
         this.saved = false;
@@ -466,7 +692,7 @@ export class NiftyPanel {
         );
       else actions.append(h('span', {}, 'Session complete'));
     }
-    if (this.live && !this.target && this.liveEnabled && this.status.includes('Outside normal')) {
+    if (this.live && !this.target && this.liveEnabled && /Market closed|Pre-market|holiday|Outside regular/.test(this.status)) {
       actions.append(btn('Replay last session', () => this.hooks.change('replay'), 'primary'));
     }
     if (!this.live && this.ledger.length) {
@@ -504,7 +730,7 @@ export class NiftyPanel {
         row
           ? done
             ? 'Settled'
-            : row.late
+            : row.expired
               ? 'Late · unscored'
               : this.live
                 ? 'Tracking close'
@@ -517,7 +743,7 @@ export class NiftyPanel {
       tag(
         'Median close',
         row ? price(row.pred) : '—',
-        row ? label + ' · ' + row.model : target ? 'Select Forecast' : 'Waiting for data',
+        row ? label + ' · ' + brand.model : target ? 'Select Forecast' : 'Waiting for data',
         diff ? (diff > 0 ? 'sc-green' : 'sc-red') : '',
       ),
       tag(
@@ -544,9 +770,25 @@ export class NiftyPanel {
               ? 'Direction missed'
               : 'Flat · excluded')
         : this.live
-          ? 'Issued ' + time(row.issued) + ' IST' + (row.late ? ' · Late, excluded' : '')
+          ? 'Issued ' + time(row.issued) + ' IST' + (row.expired ? ' · Expired, excluded' : '')
           : 'Reveal to compare';
-      $('sc-outcome').append(h('span', {}, line), h('b', {}, outcome));
+      $('sc-outcome').append(h('span', {}, line + (done ? ' | Actual O/H/L/C ' + [row.actualOpen,row.actualHigh,row.actualLow,row.actual].map(v=>price(v)).join(' / ') : '')), h('b', {}, outcome));
+    }
+    if (row) {
+      const delay = (stamp?: number, base = row.target) => stamp == null ? '-' : ((stamp - base) / 1000).toFixed(2) + 's';
+      const move = row.pred - row.prior;
+      $('sc-outcome').append(
+        h('span', {}, brand.model + ' | Reference ' + price(row.prior) + ' | Median move ' + price(move) +
+          ' (' + (100 * move / row.prior).toFixed(3) + '%) | p10-p90 ' + price(row.lo) + ' - ' + price(row.hi) +
+          ' | Width ' + price(row.hi - row.lo)),
+        h('span', {}, 'Path shares | Up ' + (row.up*100).toFixed(1) + '% | Down ' +
+          (row.down == null ? '-' : (row.down*100).toFixed(1) + '%') + ' | Flat ' +
+          (row.down == null ? '-' : (Math.max(0,1-row.down-row.up)*100).toFixed(1) + '%') + ' | ' + row.paths + ' paths'),
+        h('span', {}, (row.backend ?? '') + ' | Inference ' + (row.latency / 1000).toFixed(2) + 's' +
+          (this.live ? ' | Data ' + delay(row.confirmedAt) + ' | Total ' + delay(row.issued) + ' | ' + timing(row.target,row.issued,thresholds) : '')),
+        h('span',{},'Published '+time(row.issued)+' IST | '+(row.source ?? this.mode)+' | Spot '+price(row.publicationPrice)+
+          ' | Seed '+(row.seed ?? '-')+' | Context '+row.context)
+      );
     }
     this.showBreadth(diff);
     this.history();
@@ -601,95 +843,20 @@ export class NiftyPanel {
     );
   }
   private history() {
-    const el = $('tab-history'),
-      a = stats(this.ledger);
-    const save = btn('Save JSON', () =>
-      download(
-        'sirius-' + this.mode + '.json',
-        JSON.stringify({ mode: this.mode, entries: this.ledger, missed: this.missed }, null, 2),
-        'application/json',
-      ),
-    );
-    const head = h(
-      'div',
-      { class: 'sc-history-head' },
-      h('b', {}, names[this.mode] + ' · ' + a.count + ' scored'),
-      h('span', {}, this.saved ? 'Saved in this browser' : 'Browser storage unavailable'),
-      save,
-    );
-    const metrics = h(
-      'div',
-      { class: 'sc-grid' },
-      tag('Direction', a.n ? a.hits + ' / ' + a.n : '—', 'Flat moves excluded'),
-      tag('Mean absolute error', price(a.mae ?? undefined), 'Index points'),
-      tag('Skill vs last close', a.skill != null ? a.skill.toFixed(1) + '%' : '—', 'Positive is better'),
-      tag('Inside p10–p90', a.count ? Math.round((100 * a.inside) / a.count) + '%' : '—', 'Target coverage 80%'),
-    );
-    const groups = byBreadth(this.ledger);
-    const correct = (g: typeof a) => (g.n ? g.hits + ' of ' + g.n + ' correct (' + Math.round((100 * g.hits) / g.n) + '%)' : 'No scored directions');
-    const comparison = h(
-      'div',
-      { class: 'sc-groups' },
-      ...(
-        [
-          ['Breadth agreed', groups.agree],
-          ['Breadth disagreed', groups.conflict],
-        ] as const
-      ).map(([title, group]) => h('div', {}, h('small', {}, title), h('strong', {}, correct(group)))),
-    );
-    const table = h(
-      'table',
-      {},
-      h(
-        'thead',
-        {},
-        h(
-          'tr',
-          {},
-          ...['Target IST', 'Model', 'Issued IST', 'Median', 'Actual', 'Direction', 'Breadth at cutoff', 'Status'].map((s) => h('th', {}, s)),
-        ),
-      ),
-    );
-    const body = h('tbody');
-    for (const r of this.ledger) {
-      const b = r.breadth;
-      body.append(
-        h(
-          'tr',
-          {},
-          ...[
-            dateIST(r.target) + ' ' + hm(r.target),
-            r.model,
-            time(r.issued),
-            price(r.pred),
-            price(r.actual),
-            sign(r.pred - r.prior),
-            b && !b.missing ? b.up + ' ↑ / ' + b.down + ' ↓' : '—',
-            r.late
-              ? 'Late · excluded'
-              : r.actual == null
-                ? 'Pending'
-                : (r.pred - r.prior) * (r.actual - r.prior) > 0
-                  ? 'Hit'
-                  : (r.pred - r.prior) * (r.actual - r.prior) < 0
-                    ? 'Miss'
-                    : 'Flat',
-          ].map((x) => h('td', {}, x)),
-        ),
-      );
-    }
-    table.append(body);
-    el.replaceChildren(
-      head,
-      metrics,
-      comparison,
-      h('div', { class: 'scroll-card card' }, h('div', { class: 'table-wrap' }, table)),
-      h(
-        'p',
-        { class: 'hint' },
-        'First forecast per target · last 500 per mode · pooled across model choices. Live forecasts issued after 60 seconds are excluded. The breadth comparison requires a non-tied count with all 50 stocks and, in live mode, arrival within 60 seconds.',
-      ),
-      h('p', { class: 'hint' }, this.missed.length ? 'Missing forecasts · ' + this.missed.map((t) => dateIST(t) + ' ' + hm(t)).join(', ') : ''),
-    );
+    this.pulse();
+    this.historyUI ??= historyView($('tab-history'), this.mode, async entry => {
+      const seq=this.seq;
+      const saved = entry.snapshot ? entry : await archived(this.key, entry.target).catch(()=>undefined);
+      if(seq!==this.seq) return;
+      if (!saved?.snapshot) return this.hooks.log('No original chart was saved for this legacy entry.');
+      const f = decodeForecast(saved.snapshot, entry);
+      if (!f) return this.hooks.log('Saved chart validation failed.');
+      const bars = saved.contextBars?.slice() ?? [f.anchor];
+      if (entry.actual != null) bars.push({t:entry.target,o:entry.actualOpen??entry.actual,
+        h:entry.actualHigh??Math.max(entry.actualOpen??entry.actual,entry.actual),
+        l:entry.actualLow??Math.min(entry.actualOpen??entry.actual,entry.actual),c:entry.actual,v:entry.actualVolume??0,a:0});
+      this.hooks.review(bars, f);
+    });
+    this.historyUI(this.ledger, this.saved, this.missed);
   }
 }

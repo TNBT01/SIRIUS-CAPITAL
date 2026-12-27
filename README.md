@@ -1,9 +1,11 @@
 
 # SIRIUS CAPITAL
 
+Market Momentum Prediction and Quantitative Analysis System Using Machine Learning and Deep Learning
+
 SIRIUS CAPITAL is an AI-powered financial market analysis and candlestick forecasting platform designed to predict short-term market movements using historical price patterns, real-time market data and market breadth analysis.
 
-The platform integrates live NIFTY 50 market data through Upstox, monitors all 50 constituent companies, and generates next-candle forecasts with statistical confidence indicators and directional confirmation.
+The platform supports live NIFTY 50 market data through Upstox, monitors all 50 constituent companies, and generates next-candle forecasts with statistical confidence indicators and directional confirmation.
 
 ## Key Features
 
@@ -37,24 +39,32 @@ Use the ZIP or the alternative setup file. Only one is needed. The ZIP contains 
 
 ## Connect your private Upstox account
 
-1. On a personal computer, open the [official Analytics Token guide](https://upstox.com/developer/api-documentation/analytics-token/). In Developer Apps, generate or copy your read-only **Analytics Token**. This is the bearer token itself. An app API key alone will not authorize the queries.
-2. Close the practice server with Ctrl+C. Open the project-root `.env` privately with `notepad .env` and fill the blank `UPSTOX_ACCESS_TOKEN=` setting with your raw token. Save and close the editor. Never paste credentials into chat, the browser console or a shared archive. `.env.example` is safe to share.
-3. Run `.\PRIVATE.cmd` or double-click PRIVATE.cmd. The launcher prefers a nonblank process setting, then the root .env token, then the masked session-only prompt. Do not add a Bearer prefix. It opens [Upstox live](http://127.0.0.1:5173/en/app/?nifty=live) at the local server. During regular market hours, check broker authentication, the index status and IST age, all 50 stock freshness counts, the last confirmed candle, and the next five-minute target. An authenticated connection can still have delayed data. The application labels quotes older than 30 seconds as stale and uses completed candles independently for forecasts. Use Retry for connection errors.
-4. Outside market hours choose **Upstox replay**. This uses a previous full trading session before today and starts at 10:15 IST. It holds out later bars until you reveal each result. Hiding bars is implemented in the application, so this is a study aid and not a tamper-proof test.
-5. Keep Upstox prices, screenshots, reports containing quotes, private CSVs and real-data exports private. Use synthetic Practice for demonstrations. Review [Upstox API usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/). Use a dedicated browser profile on a trusted computer. The app stores history and the last forecast locally, which can include private prices. Stop the server, close tabs and clear site data for 127.0.0.1 after a private session on a shared device. Do not deploy the server to the internet.
+Open PRIVATE.cmd on your own Windows computer. In Connect Market Data, paste the read-only token obtained through the [Upstox Analytics Token guide](https://upstox.com/developer/api-documentation/analytics-token/). Select Connect Upstox to check market access. The Upstox button reopens the connection controls. Continue without Upstox keeps Practice, crypto and CSV available.
+
+- Use **Connect Upstox** in the app to validate or replace an Analytics Token.
+
+## Build and serve
+
+Use Node 24 or newer. From the directory containing package.json run npm ci and npm run build, then run START.cmd for fictional prices or PRIVATE.cmd for the local connection dialog. The launcher downloads missing resources and checks their lengths and SHA-256 hashes. The first run needs network access or an existing verified local model set.
+
+The Node production entry point serves the UI, models, same-origin APIs and SSE. GET /healthz reports process availability. PORT defaults to 5173. HOST defaults to 127.0.0.1. Private desktop mode requires loopback. Separate server deployments should use separate browser origins.
+
+* npm run start:demo starts fictional Practice without broker credentials. Omit personal settings and private files from the deployment.
+- Use **Connect Upstox** in the app to validate or replace an Analytics Token.
+* The hosted service is for private personal access. Use a dedicated profile on a trusted device. Disconnect ends server access. Local history persists across sessions. Check the [broker use policy](https://upstox.com/developer/api-documentation/api-usage-policy/) before hosting any market-data feature.
 
 ### Timing and availability
 
 - The broker key is `NSE_INDEX|Nifty 50`. The server combines V3 five-minute historical data with intraday data. It checks OHLC ranges, timestamps, duplicates and gaps. It ignores partial prior trading days. A gap in today's candles pauses issuance. The display is always IST for NIFTY. The model retains the original implementation's UTC time features.
 - The normal weekday grid runs 09:15–15:30 IST. The first same-session target begins at 09:20 and the last starts at 15:25. No overnight targets are created. The app needs an actual completed bar from today, and uses exchange market status when available. A closed market or missing current bar prevents a new target. Special sessions outside the regular grid are excluded.
-- Enable **Live updates** and **Forecast on every candle close** for automatic forecasts. Existing preferences are preserved. A new target is checked soon after the boundary. The app retries delayed data. Opening mid-candle can generate a late forecast anchored to the last completed candle. History labels forecasts issued more than 60 seconds into their target as late and excludes them from summary scores. This is a project evaluation rule.
+On-time and delayed limits start at 10 and 60 seconds. Issues before close remain eligible until settlement. The main benchmark uses on-time automatic forecasts.
 - Keep the active tab and server awake, with the system clock synchronized. There is no unattended server-side inference. History tracks missed target bars observed during an open live session, not periods when the app was closed. Backtesting uses a separate CPU worker and can still slow a busy system. Use **Stop backtest** if needed.
 
 ### Market breadth and constituent volume
 
 The spot index has no directly traded share count. The app passes zero placeholders for index volume and amount. It separately compares each constituent's last completed five-minute close against its preceding close in the same session. Each stock counts once, irrespective of index weight. The first possible breadth signal is at 09:25 IST. **Higher 5m volume** counts stocks with a larger volume than on the preceding bar, among those with two valid volumes. The searchable, sortable stock table displays Day %, the last closed 5m change, completed volume and change versus the prior completed volume. Live day counts use fresh LTP and previous-day close, and remain distinct from completed breadth. A missing or zero prior volume makes the percentage unavailable.
 
-**Agree** means the sign of advances minus declines matches the forecast direction. **Conflict** means they differ. **Mixed** means a tie or flat forecast. With fewer than 50 valid stocks the label is **Unavailable**. The stock results never change Kronos's sampled percentages. History compares hit counts separately for both groups. The live comparison also requires breadth to arrive within 60 seconds. This is an observational comparison that needs enough independent real-market sessions to interpret.
+**Agree** means the sign of advances minus declines matches the forecast direction. **Conflict** means they differ. **Mixed** means a tie or flat forecast. With fewer than 50 valid stocks the label is **Unavailable**. The stock results never change Sirius Base's sampled percentages. History compares hit counts separately for both groups. The live comparison also requires breadth to arrive within 60 seconds. This is an observational comparison that needs enough independent real-market sessions to interpret.
 
 The live roster comes from the [NSE list](https://archives.nseindia.com/content/indices/ind_nifty50list.csv) when available. To supply a verified list for a specific day, create a folder named `private` alongside `server`. Save an NSE-format file named `members-YYYY-MM-DD.csv` for the target date there. Include headers `Company Name`, `Symbol` and `ISIN Code` and exactly 50 unique rows. Historical breadth needs a verified list for that day to avoid using today's members in the past. Without it private replay still forecasts the index and shows unavailable breadth. Today's list is not automatically copied to past dates.
 
@@ -71,7 +81,7 @@ The live roster comes from the [NSE list](https://archives.nseindia.com/content/
 | Windows, spacing and paths | Number of past forecasts, number of bars between forecast starts and samples per forecast. Zero spacing uses the horizon. Each NIFTY test sees only bars earlier than its target. |
 | History vs Backtest | History contains saved first forecasts, up to 500 per mode across the models used in this browser. The separate backtest reconstructs forecasts from earlier completed data. Backtest rows never enter History. |
 
-The NIFTY defaults are Kronos Base with 150 completed bars, a single five-minute target, 20 paths and seed 42. Market controls lock the horizon, open candle and offset in NIFTY mode. Existing saved model selections migrate to Base while historical records retain their original labels. Run `INSTALL-BASE.cmd` to verify the files again. No alternative models are offered.
+The NIFTY defaults are Sirius Base with 150 completed bars, a single five-minute target, 20 paths and seed 42. Market controls lock the horizon, open candle and offset in NIFTY mode. Existing saved model selections migrate to Base while historical records retain their original labels. Run `INSTALL-BASE.cmd` to verify the files again. No alternative models are offered.
 
 ## Develop in VS Code
 
@@ -110,7 +120,7 @@ Keep .env, .env variants, private/, local reports, imported market data, node_mo
 ### Troubleshooting
 
 - If port 5173 is occupied, stop the running instance with Ctrl+C. Do not open the HTML file directly.
-- If a token fails, check the connection and account access, close the server and restart PRIVATE.cmd with a valid token. No credentials are bundled.
+- Use Connect Upstox to retry or change a rejected token. Select Practice to work offline.
 - If the browser reports a model download error, run INSTALL-BASE.cmd to retry. The downloader can resume partially received files if the host supports it. Automatic engine selection can fall back to CPU. Lower **Paths** for faster local experiments.
 - On a weak connection, quotes or individual stock requests can fail. Missing rows are not counted as unchanged stocks. Check History separately from the live quote.
 
@@ -118,6 +128,6 @@ Keep .env, .env variants, private/, local reports, imported market data, node_mo
 
 The original application and its history belong to [Amin Tahtah Toumi](https://github.com/amintikk/kronos-webgpu). This local fork preserves the original MIT license in LICENSE. Original documentation is retained in UPSTREAM-README.md. Original deployment scripts and static information pages refer to the upstream site. Do not use them to publish this private app. The launchers start only the local version.
 
-The pretrained [Kronos](https://github.com/shiyu-coder/Kronos) model and tokenizer are used unchanged through the upstream browser exports. See [Kronos Base](https://huggingface.co/NeoQuasar/Kronos-base), [Kronos Small](https://huggingface.co/NeoQuasar/Kronos-small), [tokenizer](https://huggingface.co/NeoQuasar/Kronos-Tokenizer-base) and notices/. Upstream references include [Chronos-Bolt](https://github.com/amazon-science/chronos-forecasting); this edition uses Base exclusively. Include upstream credit in your report and identify the NIFTY data adapter, closed-candle handling and breadth evaluation as the extensions. No live-market accuracy or profitability is asserted.
+The pretrained [Kronos](https://github.com/shiyu-coder/Kronos) model and tokenizer are used unchanged through the upstream browser exports. See [Sirius Base](https://huggingface.co/NeoQuasar/Kronos-base), [Kronos Small](https://huggingface.co/NeoQuasar/Kronos-small), [tokenizer](https://huggingface.co/NeoQuasar/Kronos-Tokenizer-base) and notices/. Upstream references include [Chronos-Bolt](https://github.com/amazon-science/chronos-forecasting); this edition uses Base exclusively. Include upstream credit in your report and identify the NIFTY data adapter, closed-candle handling and breadth evaluation as the extensions. No live-market accuracy or profitability is asserted.
 
 Relevant broker documentation includes [historical candles](https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/), [intraday candles](https://upstox.com/developer/api-documentation/v3/get-intra-day-candle-data/), [stream authorization](https://upstox.com/developer/api-documentation/get-market-data-feed-authorize-v3/) and [V3 feed schema](https://assets.upstox.com/feed/market-data-feed/v3/MarketDataFeed.proto).

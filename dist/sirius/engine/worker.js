@@ -1,3 +1,4 @@
+import { brand } from '../brand.js';
 import { setLang, t } from '../i18n.js';
 import { runKronos } from './kronos.js';
 import { fetchModel, loadManifest } from './store.js';
@@ -63,7 +64,7 @@ function cacheOutputs(meta) {
     return names;
 }
 async function load(id, family, key) {
-    if (family !== 'kronos' || key !== 'base') throw Error('Only Kronos Base is supported.');
+    if (family !== 'kronos' || key !== 'base') throw Error('Only ' + brand.model + ' is supported.');
     const manifest = await loadManifest();
     if (kronos.has(key)) return;
     const meta = manifest.models[key];
@@ -124,7 +125,7 @@ async function handle(m) {
             result = res;
             transfer.push(...res.paths.map((p)=>p.buffer));
         } else {
-            throw Error('Only Kronos Base is supported.');
+            throw Error('Only ' + brand.model + ' is supported.');
         }
         post({
             type: 'done',

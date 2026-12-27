@@ -115,6 +115,9 @@ test('Upstox candle and breadth adapter uses correct key, closed pairs and coale
   const web = async (url, opt) => {
     calls.push(url);
     a.equal(opt.headers.Authorization, 'Bearer mock');
+    if (url.includes('/v2/market/timings/')) return {ok:true,json:async()=>({status:'success',data:[
+      {exchange:'NSE',start_time:Date.parse('2026-03-17T09:15:00+05:30'),end_time:Date.parse('2026-03-17T15:30:00+05:30')}
+    ]})};
     if (url.includes(members[12].isin)) return { ok: false, status: 503 };
     const candles = url.includes('intraday') ? wire.slice(-75) : wire.slice(0, -75);
     return { ok: true, json: async () => ({ status: 'success', data: { candles } }) };
@@ -123,11 +126,12 @@ test('Upstox candle and breadth adapter uses correct key, closed pairs and coale
   const [live, replay] = await Promise.all([api.snapshot(true), api.snapshot(false)]);
   a.equal(live.bars.at(-1).t, t - STEP);
   a.equal(replay.bars.length, 825);
-  a.equal(calls.length, 2);
+  a.equal(calls.filter(url=>url.includes('/historical-candle/')).length,2);
+  a.equal(calls.filter(url=>url.includes('/v2/market/timings/')).length,1);
   a(calls.some((s) => s.endsWith('intraday/' + joinKey(INDEX))));
   a(calls.some((s) => s.endsWith('NSE_INDEX%7CNifty%2050/minutes/5/2026-03-16/2026-02-18')));
   const [b, c] = await Promise.all([api.breadth(t), api.breadth(t)]);
-  a.equal(calls.length, 52);
+  a.equal(calls.filter(url=>url.includes('/historical-candle/')).length,52);
   a.deepEqual(b, c);
   a.equal(b.missing, 1);
   a.equal(b.volumeCount, 49);

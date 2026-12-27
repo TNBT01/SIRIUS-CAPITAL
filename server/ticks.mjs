@@ -97,11 +97,12 @@ export function ticker(market, { clock = Date.now, Socket = WebSocket, retryMs =
     else if (health.auth === 'Auth failed') state = 'Auth failed';
     else if (!regular(cutoff(clock())) || (segment.NSE_INDEX ?? segment.NSE_EQ) != null && !isOpen(INDEX)) state = 'Market closed';
     else if (phase === 'Waiting for data' || phase === 'Connected') state = indexFresh ? count === 50 ? 'Live' : 'Partial' : q?.source === 'stream' ? 'Stale' : 'Waiting for data';
-    return { ...health, state, index: indexFresh ? 'Live' : q ? state === 'Market closed' ? 'Market closed' : q.source === 'snapshot' ? 'Snapshot' : 'Stale' : 'Waiting for data',
+    return { ...health, serverNow: clock(), socket: phase, exchange: segment.NSE_INDEX ?? segment.NSE_EQ ?? null, state, index: indexFresh ? 'Live' : q ? state === 'Market closed' ? 'Market closed' : q.source === 'snapshot' ? 'Snapshot' : 'Stale' : 'Waiting for data',
       indexTime: q?.time ?? null, feedTime: q?.feedTime ?? null, marketTime: marketTime || null, age: q?.time ? Math.max(0, clock() - q.time) : null,
       fresh: count, stale: present - count, missing: 50 - present, roster: people.length, rosterValidation: people.length !== 50 ? 'Unavailable' : people.every(m => m.instrumentVerified) ? 'Instrument master verified' : 'NSE ISIN mapping', open: isOpen(INDEX), freshnessMs: FRESH_MS };
   }
-  const payload = () => ({ status: status(), index: quotes.get(INDEX) ?? null, stocks: people.map(m => {
+  let candle;
+  const payload = () => ({ status: status(), index: quotes.get(INDEX) ?? null, candle, stocks: people.map(m => {
     const q = quotes.get('NSE_EQ|' + m.isin);
     return { name: m.name, symbol: m.symbol || m.name, company: m.company || m.name, price: q?.price ?? null, cp: q?.cp ?? null, time: q?.time ?? null, feedTime: q?.feedTime ?? null, source: q?.source ?? null, fresh: fresh(q) };
   }) });
@@ -114,10 +115,11 @@ export function ticker(market, { clock = Date.now, Socket = WebSocket, retryMs =
     if (old) { old.onopen = old.onmessage = old.onclose = old.onerror = null; old.close(); }
     for (const [key, q] of quotes) quotes.set(key, { ...q, source: 'snapshot' });
     segment = {};
+    candle = undefined;
   }
   function retry() {
     clearTimeout(reconnect);
-    if (!clients.size) return;
+    if (!clients.size || market.status().auth === 'Auth failed') return;
     phase = 'Reconnecting';
     reconnect = setTimeout(() => void open(), Math.min(60000, retryMs * 2 ** Math.min(tries++, 5)));
     broadcast();
@@ -175,8 +177,21 @@ export function ticker(market, { clock = Date.now, Socket = WebSocket, retryMs =
           const allowed = new Set(keys());
           for (const q of frame.quotes) {
             if (!allowed.has(q.key)) continue;
-            const next = mergeQuote(quotes.get(q.key), q, clock());
+            const previous = quotes.get(q.key);
+            const next = mergeQuote(previous, q, clock());
             if (next) quotes.set(q.key, next);
+            // Aggregate every accepted exchange update before the one-second SSE batch.
+            if (q.key !== INDEX || next === previous || next?.source !== 'stream' || !q.time || !fresh(next) ||
+                cutoff(q.time)!==cutoff(clock()) || (candle && q.time<candle.time)) continue;
+            const start = cutoff(q.time);
+            if (candle?.t !== start) {
+              candle={t:start,o:q.price,h:q.price,l:q.price,c:q.price,time:q.time};
+            } else {
+              candle.h=Math.max(candle.h,q.price);
+              candle.l=Math.min(candle.l,q.price);
+              candle.c=q.price;
+              candle.time=q.time;
+            }
           }
           if (frame.type === 1 && frame.quotes.length) { phase = 'Connected'; tries = 0; }
         } catch { /* malformed frames have no effect */ }
@@ -209,6 +224,14 @@ export function ticker(market, { clock = Date.now, Socket = WebSocket, retryMs =
       }
     });
   }
+  stream.close = () => {
+    for (const client of clients) client.end();
+    clients.clear();
+    generation++;
+    clearInterval(interval);
+    clearTimeout(reconnect);
+    closeSocket();
+  };
   stream.status = status;
   return stream;
 }

@@ -3,18 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>SIRIUS CAPITAL · Candlestick forecasting in your browser</title>
-    <meta name="description" content="Run time-series forecasting models (Kronos Base) on crypto right in your browser with WebGPU. Optional local Upstox provider for NIFTY 50." />
-    <link rel="alternate" hreflang="es" href="https://kronos.aminox.dev/app/" />
-    <link rel="alternate" hreflang="en" href="https://kronos.aminox.dev/en/app/" />
-    <link rel="alternate" hreflang="x-default" href="https://kronos.aminox.dev/en/app/" />
+    <title>SIRIUS CAPITAL | Market Momentum Prediction and Quantitative Analysis System Using Machine Learning and Deep Learning</title>
+    <meta name="description" content="Market Momentum Prediction and Quantitative Analysis System Using Machine Learning and Deep Learning" />
     <meta name="robots" content="noindex" />
     <meta name="color-scheme" content="dark light" />
-    <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <script>
+        <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+            <script>
       // Apply the saved theme before first paint.
       try {
         const t = JSON.parse(localStorage.getItem('sirius-base-settings-1') || '{}').theme;
@@ -30,8 +24,8 @@
       </a>
       <div class="top-right">
         <div class="engine" id="engine">
-          <button class="btn ghost icon engine-btn" id="engine-btn" type="button" data-state="boot" aria-label="Inference engine" aria-expanded="false" aria-controls="engine-pop"></button>
-          <div class="engine-pop" id="engine-pop" role="dialog" aria-label="Inference engine"></div>
+          <button class="btn ghost icon engine-btn" id="engine-btn" type="button" data-state="boot" aria-label="Sirius Prediction Engine" aria-expanded="false" aria-controls="engine-pop"></button>
+          <div class="engine-pop" id="engine-pop" role="dialog" aria-label="Sirius Prediction Engine"></div>
         </div>
         <a class="lang-switch" href="/app/" hreflang="es" lang="es" title="Usar la app en español">ES</a>
         <button class="btn ghost icon" id="btn-settings" title="Settings" aria-label="Settings"><i data-icon="sliders" data-size="18"></i></button>
@@ -56,7 +50,7 @@
         </div>
         <div class="bar">
           <div class="title">
-            <h1><span id="pair">Loading</span><span id="live-dot" class="live" hidden>Live</span></h1>
+            <h1><span id="pair">Preparing prediction resources</span><span id="live-dot" class="live" hidden>Live</span></h1>
             <div class="price-row">
               <span id="price" class="price">—</span>
               <span id="trend" class="trend" hidden></span>
@@ -100,8 +94,8 @@
         <nav class="tabs" role="tablist">
           <span class="tab-ind" id="tab-ind"></span>
           <button role="tab" data-tab="summary" aria-selected="true">Summary</button>
-          <button role="tab" id="sc-history-tab" hidden data-tab="history">History</button>
-          <button role="tab" data-tab="backtest">Backtest</button>
+          <button role="tab" id="sc-history-tab" hidden data-tab="history" title="Sirius Prediction History">History</button>
+          <button role="tab" data-tab="backtest" title="Sirius Backtesting Engine">Backtest</button>
           <button role="tab" data-tab="table">Table</button>
           <button role="tab" data-tab="models">Models</button>
           <button role="tab" data-tab="log">Log</button>
@@ -122,11 +116,11 @@
                 directly from the chosen exchange. The optional NIFTY 50 integration uses a private server on this PC. Practice mode uses fictional data.
               </p>
               <h2>Models</h2>
-              <p>Forecasts use pretrained <a href="https://github.com/shiyu-coder/Kronos" target="_blank" rel="noopener">Kronos Base</a> (MIT). SIRIUS CAPITAL extends <a href="https://github.com/amintikk/kronos-webgpu" target="_blank" rel="noopener">Kronos WebGPU</a>.</p>
+              <p>Sirius Prediction Engine | Sirius Base</p>
               <h2>Reading the chart</h2>
               <ul>
                 <li>The blue line is the forecast <strong>median</strong>; the bands are the ranges between percentiles (half and 80 % of the scenarios).</li>
-                <li>Hollow candles are the mean of Kronos’ paths. The thin lines are individual paths.</li>
+                <li>Hollow candles are the mean of sampled paths. The thin lines are individual paths.</li>
                 <li>With “Candles back” above 0, the forecast starts in the past and is compared with what happened next.</li>
               </ul>
               <h2>Warning</h2>
@@ -135,11 +129,7 @@
                 means the model does no better than assuming the price stays put.
               </p>
               <h2>Code and notices</h2>
-              <p>
-                The project is open source: <a href="https://github.com/amintikk/kronos-webgpu" target="_blank" rel="noopener">github.com/amintikk/kronos-webgpu</a>. More on the
-                <a href="/en/">home page</a>, the <a href="/en/legal-notice/">legal notice</a>, the <a href="/en/privacy/">privacy policy</a>, the <a href="/en/terms/">terms of use</a> and
-                the <a href="/en/licenses/">licenses</a>.
-              </p>
+              <p><a href="/en/licenses/">Technology credits and licenses</a></p>
               <p class="muted">Inference with ONNX Runtime Web. The chart is custom-built: drag to move, scroll or pinch to zoom and double-click to return to the forecast.</p>
             </div>
           </div>
